@@ -1,0 +1,14 @@
+<?php
+class User extends CI_Controller {
+
+    public function show_hash()
+    {
+        $pin = '000000';                          // PIN asli
+        $hash = password_hash($pin, PASSWORD_DEFAULT);
+
+        $data['hash'] = $hash;
+        $data['pin']  = $pin;
+
+        $this->load->view('show_hash', $data);
+    }
+}

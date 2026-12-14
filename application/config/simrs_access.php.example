@@ -1,0 +1,13 @@
+<?php defined('BASEPATH') or exit('No direct script access allowed');
+
+// Shared only by the development SIMRS issuer and this ARSITA verifier.
+// An empty secret deliberately keeps the integration unavailable.
+$config['simrs_access_secret'] = getenv('SIMRS_ACCESS_SECRET') ?: '';
+$config['simrs_access_ttl'] = 23;
+$config['simrs_access_max_pending_seconds'] = 600;
+// The development SIMRS clock runs a few seconds ahead of ARSITA.
+// This bounds future iat only; signed and database expiry remain strict.
+$config['simrs_access_clock_drift_seconds'] = 15;
+$config['simrs_access_purpose'] = 'simrs_access';
+$config['simrs_access_version'] = 1;
+$config['simrs_access_location_id'] = 10;

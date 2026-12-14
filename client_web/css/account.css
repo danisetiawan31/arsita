@@ -1,0 +1,1452 @@
+.arsita-account-overlay[hidden] {
+    display: none !important;
+}
+
+body.arsita-account-open {
+    overflow: hidden;
+}
+
+.arsita-account-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 20000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    background: rgba(39, 24, 15, .48);
+    backdrop-filter: blur(5px);
+    -webkit-backdrop-filter: blur(5px);
+    box-sizing: border-box;
+}
+
+.arsita-logout-swal-container,
+.arsita-profile-reminder-swal-container {
+    z-index: 21000 !important;
+}
+
+.arsita-account-swal-container {
+    z-index: 22000 !important;
+}
+
+.arsita-account-swal-popup {
+    border-radius: 20px !important;
+    color: #432916;
+    font-family: Inter, system-ui, Arial, sans-serif;
+}
+
+.arsita-logout-swal-title {
+    color: #5a2d12 !important;
+}
+
+.arsita-logout-swal-icon {
+    border-color: #7a3b12 !important;
+    color: #7a3b12 !important;
+}
+
+.arsita-logout-swal-icon .swal2-icon-content {
+    font-size: 24px;
+}
+
+.arsita-account-dialog {
+    width: 100%;
+    max-width: 440px;
+    max-height: calc(100vh - 40px);
+    max-height: calc(100dvh - 40px);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border: 1px solid #a87954;
+    border-radius: 24px;
+    background: #fff;
+    color: #432916;
+    box-shadow: 0 22px 70px rgba(51, 28, 13, .25);
+    text-align: left;
+    font-family: Inter, system-ui, Arial, sans-serif;
+    box-sizing: border-box;
+}
+
+.arsita-account-dialog--edit {
+    max-width: 720px;
+}
+
+.arsita-account-dialog:focus {
+    outline: none;
+}
+
+.arsita-account-header {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    flex-shrink: 0;
+    padding: 22px 24px 19px;
+    border-bottom: 1px solid #7a3b12;
+    background: linear-gradient(135deg, #5a2d12, #7a3b12);
+}
+
+.arsita-account-heading {
+    flex: 1;
+    min-width: 0;
+}
+
+.arsita-account-dialog h2 {
+    margin: 0;
+    font-size: 20px;
+    line-height: 1.3;
+    color: #fff;
+    font-weight: 800;
+}
+
+.arsita-account-description {
+    margin: 6px 0 0;
+    font-size: 13px;
+    line-height: 1.5;
+    color: #fff;
+}
+
+.arsita-account-dialog button {
+    width: auto;
+    min-height: 42px;
+    border: 0;
+    border-radius: 12px;
+    cursor: pointer;
+    font: inherit;
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 1.35;
+    padding: 11px 16px;
+    transition: background .15s, box-shadow .15s;
+}
+
+.arsita-account-dialog button:focus-visible,
+.arsita-account-dialog input:focus-visible,
+.arsita-account-dialog select:focus-visible {
+    outline: 3px solid #c58b55;
+    outline-offset: 3px;
+}
+
+.arsita-account-dialog button:disabled {
+    opacity: .6;
+    cursor: wait;
+}
+
+.arsita-account-dialog .arsita-account-close {
+    flex-shrink: 0;
+    width: 42px;
+    padding: 8px;
+    border: 1px solid rgba(255, 255, 255, .45);
+    background: rgba(255, 255, 255, .12);
+    color: #fff;
+    font-size: 25px;
+    line-height: 1;
+}
+
+.arsita-account-dialog .arsita-account-close:hover {
+    background: rgba(255, 255, 255, .24);
+}
+
+.arsita-account-dialog .arsita-account-scroll-top {
+    flex-shrink: 0;
+    width: 42px;
+    min-width: 42px;
+    padding: 8px;
+    border: 1px solid rgba(255, 255, 255, .45);
+    background: rgba(255, 255, 255, .12);
+    color: #fff;
+    font-size: 18px;
+    line-height: 1;
+}
+
+.arsita-account-dialog .arsita-account-scroll-top:hover {
+    background: rgba(255, 255, 255, .24);
+}
+
+.arsita-account-menu-body {
+    padding: 22px 24px 24px;
+    overflow-y: auto;
+}
+
+.arsita-account-name {
+    display: block;
+    margin-bottom: 18px;
+    font-size: 15px;
+    font-weight: 700;
+    overflow-wrap: anywhere;
+}
+
+.arsita-account-dialog .arsita-account-action {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin-bottom: 12px;
+    padding: 16px;
+    border: 1px solid #7a3b12;
+    background: linear-gradient(135deg, #7a3b12, #a16207);
+    color: #fff;
+    text-align: left;
+}
+
+.arsita-account-dialog .arsita-account-action:hover {
+    background: linear-gradient(135deg, #5a2d12, #8b520c);
+}
+
+.arsita-account-action > i {
+    width: 24px;
+    font-size: 21px;
+    text-align: center;
+}
+
+.arsita-account-action-copy {
+    flex: 1;
+}
+
+.arsita-account-action-copy small {
+    display: block;
+    margin-top: 4px;
+    color: #fff;
+    font-size: 12px;
+    font-weight: 400;
+    line-height: 1.5;
+}
+
+.arsita-account-dialog .arsita-account-action--logout {
+    margin: 20px 0 0;
+    color: #fff;
+    background: #7a3b12;
+    border-color: #7a3b12;
+}
+
+.arsita-account-form {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+}
+
+.arsita-account-form-content {
+    padding: 20px 24px;
+    overflow-y: auto;
+    min-height: 0;
+    overscroll-behavior: contain;
+}
+
+.arsita-account-tabs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    margin-bottom: 18px;
+    padding: 5px;
+    border: 1px solid #ead8c7;
+    border-radius: 14px;
+    background: #f7f1eb;
+}
+
+.arsita-account-dialog .arsita-account-tab {
+    min-height: 42px;
+    border: 1px solid transparent;
+    border-radius: 10px;
+    background: transparent;
+    color: #745434;
+    font-size: 14px;
+}
+
+.arsita-account-dialog .arsita-account-tab[aria-selected="true"] {
+    border-color: #ead8c7;
+    background: #fff;
+    color: #6f3513;
+    box-shadow: 0 2px 7px rgba(64, 33, 13, .08);
+}
+
+.arsita-account-tab-panel[hidden] {
+    display: none !important;
+}
+
+.arsita-account-tab-panel:focus {
+    outline: none;
+}
+
+.arsita-account-photo-editor {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin-bottom: 20px;
+    padding: 14px;
+    border: 1px solid #ead8c7;
+    border-radius: 16px;
+    background: #fffaf5;
+}
+
+.arsita-account-photo-preview {
+    width: 96px;
+    height: 96px;
+    flex: 0 0 96px;
+    border: 3px solid #7a3b12;
+    border-radius: 50%;
+    background: #f5eee8;
+    object-fit: cover;
+    box-shadow: 0 0 0 3px #f0dfcf, 0 5px 14px rgba(64, 33, 13, .2);
+    box-sizing: border-box;
+}
+
+.arsita-account-photo-copy {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    flex-direction: column;
+    gap: 5px;
+    color: #62462f;
+    font-size: 13px;
+    line-height: 1.45;
+}
+
+.arsita-account-photo-copy strong {
+    color: #754721;
+    font-size: 14px;
+}
+
+.arsita-account-photo-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+}
+
+.arsita-account-photo-actions button {
+    min-height: 38px;
+    padding: 8px 12px;
+    font-size: 12px;
+}
+
+.arsita-account-photo-remove {
+    border: 1px solid #d9a9a0 !important;
+    background: #fff !important;
+    color: #9b3527 !important;
+}
+
+.arsita-account-photo-remove:hover {
+    background: #fff1ef !important;
+}
+
+.arsita-photo-crop-overlay {
+    z-index: 20100;
+}
+
+.arsita-photo-crop-dialog {
+    width: min(100%, 410px);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+    padding: 20px;
+    border: 1px solid #a87954;
+    border-radius: 22px;
+    background: #fff;
+    color: #432916;
+    box-shadow: 0 22px 70px rgba(51, 28, 13, .3);
+    box-sizing: border-box;
+    font-family: Inter, system-ui, Arial, sans-serif;
+}
+
+.arsita-photo-crop-header {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.arsita-photo-crop-header h2 {
+    margin: 0;
+    color: #754721;
+    font-size: 18px;
+}
+
+.arsita-photo-crop-dialog .arsita-account-close {
+    width: 38px;
+    min-height: 38px;
+    padding: 4px;
+    border: 1px solid #ddc9b7;
+    background: #fffaf5;
+    color: #754721;
+    font-size: 23px;
+}
+
+.arsita-photo-crop-canvas {
+    width: min(100%, 360px);
+    height: auto;
+    aspect-ratio: 1;
+    border: 3px solid #7a3b12;
+    border-radius: 50%;
+    background: #f5eee8;
+    cursor: grab;
+    touch-action: none;
+    box-shadow: 0 0 0 3px #f0dfcf, 0 8px 22px rgba(64, 33, 13, .18);
+    box-sizing: border-box;
+}
+
+.arsita-photo-crop-canvas.is-dragging {
+    cursor: grabbing;
+}
+
+.arsita-photo-crop-hint {
+    margin: 0;
+    color: #806650;
+    font-size: 13px;
+    line-height: 1.45;
+    text-align: center;
+}
+
+.arsita-photo-crop-zoom-label {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    color: #62462f;
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.arsita-photo-crop-zoom {
+    flex: 1;
+    accent-color: #7a3b12;
+}
+
+.arsita-photo-crop-error {
+    margin: 0;
+    color: #a1261c;
+    font-size: 13px;
+    line-height: 1.45;
+}
+
+.arsita-photo-crop-footer {
+    width: 100%;
+    display: flex;
+    justify-content: flex-end;
+}
+
+.arsita-photo-crop-footer button {
+    width: 100%;
+}
+
+.arsita-photo-crop-dialog button:disabled {
+    opacity: .6;
+    cursor: wait;
+}
+
+.arsita-account-form fieldset {
+    margin: 0 0 22px;
+    padding: 0;
+    border: 0;
+    min-width: 0;
+}
+
+.arsita-account-form fieldset:last-child {
+    margin-bottom: 0;
+}
+
+.arsita-account-form fieldset.arsita-account-sip {
+    padding: 16px;
+    border: 1px solid #a87954;
+    border-radius: 16px;
+    background: #fff;
+}
+
+.arsita-account-form fieldset.arsita-account-sip[hidden],
+.arsita-account-sip-unavailable[hidden] {
+    display: none !important;
+}
+
+.arsita-account-form .arsita-account-sip legend {
+    margin-bottom: 0;
+    padding: 0 7px;
+    color: #754721;
+}
+
+.arsita-account-sip-description {
+    margin: 0 0 14px;
+    font-size: 13px;
+    color: #806650;
+}
+
+.arsita-account-sip-unavailable {
+    margin: 0 0 14px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: #f5f5f5;
+    color: #765132;
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+.arsita-account-sip-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 15px;
+}
+
+.arsita-account-field-hint {
+    margin: 7px 0 0;
+    color: #806650;
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+.arsita-account-field-hint[hidden],
+.arsita-account-sip-actions button[hidden] {
+    display: none !important;
+}
+
+.arsita-account-form legend {
+    margin-bottom: 15px;
+    padding: 0;
+    color: #754721;
+    font-size: 14px;
+    font-weight: 800;
+}
+
+.arsita-account-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+}
+
+.arsita-account-field label {
+    display: block;
+    margin-bottom: 7px;
+    color: #62462f;
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 1.4;
+}
+
+.arsita-account-field input,
+.arsita-account-field select {
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    margin: 0;
+    padding: 11px 12px;
+    border: 1px solid #ddc9b7;
+    border-radius: 10px;
+    background: #fff;
+    color: #392b20;
+    font: inherit;
+    font-size: 14px;
+    line-height: 1.4;
+    box-sizing: border-box;
+}
+
+.arsita-account-field .select2-container {
+    width: 100% !important;
+    font-family: inherit;
+    font-size: 14px;
+}
+
+.arsita-account-field .select2-container--default .select2-selection--single {
+    height: 44px;
+    border: 1px solid #ddc9b7;
+    border-radius: 10px;
+    background: #fff;
+}
+
+.arsita-account-field .select2-container--default .select2-selection--single .select2-selection__rendered {
+    padding-left: 12px;
+    color: #392b20;
+    line-height: 42px;
+}
+
+.arsita-account-field .select2-container--default .select2-selection--single .select2-selection__arrow {
+    height: 42px;
+    right: 6px;
+}
+
+.arsita-account-field .select2-container--default.select2-container--open .select2-selection--single,
+.arsita-account-field .select2-container--default.select2-container--focus .select2-selection--single {
+    border-color: #a87954;
+    outline: 3px solid rgba(197, 139, 85, .3);
+    outline-offset: 1px;
+}
+
+.arsita-account-overlay .select2-dropdown {
+    border-color: #ddc9b7;
+    color: #392b20;
+    font-family: Inter, system-ui, Arial, sans-serif;
+    font-size: 14px;
+}
+
+.arsita-account-overlay .select2-container--default .select2-results__option--highlighted[aria-selected] {
+    background: #7a3b12;
+}
+
+.arsita-account-overlay .select2-search--dropdown .select2-search__field {
+    border-color: #ddc9b7;
+    border-radius: 6px;
+}
+
+.arsita-account-overlay .select2-search--dropdown .select2-search__field:focus {
+    border-color: #a87954;
+    outline: 2px solid rgba(197, 139, 85, .3);
+}
+
+.arsita-account-field input:disabled,
+.arsita-account-field select:disabled {
+    background: #f2f2f2;
+    color: #8a7665;
+}
+
+@media (max-width: 560px) {
+    .arsita-account-photo-editor {
+        align-items: flex-start;
+        flex-wrap: wrap;
+    }
+
+    .arsita-account-photo-copy {
+        flex-basis: calc(100% - 120px);
+    }
+
+    .arsita-account-photo-actions {
+        width: 100%;
+        justify-content: flex-start;
+    }
+
+    .arsita-photo-crop-dialog {
+        padding: 16px;
+    }
+}
+
+.arsita-account-notice {
+    margin: 0 0 18px;
+    padding: 12px 14px;
+    border-radius: 11px;
+    color: #745434;
+    background: #f5f5f5;
+    font-size: 13px;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+
+.arsita-account-notice[data-kind="error"] {
+    color: #94322b;
+    background: #ffefeb;
+}
+
+.arsita-account-notice[data-kind="success"] {
+    color: #346743;
+    background: #edf6ec;
+}
+
+.arsita-account-notice:empty {
+    display: none;
+}
+
+.arsita-account-dialog .arsita-account-retry {
+    margin-bottom: 18px;
+    background: #7a3b12;
+    color: #fff;
+}
+
+.arsita-account-retry[hidden] {
+    display: none !important;
+}
+
+.arsita-account-footer {
+    display: flex;
+    justify-content: flex-end;
+    flex-shrink: 0;
+    gap: 10px;
+    padding: 16px 24px;
+    border-top: 1px solid #d8b995;
+    background: #fff;
+}
+
+.arsita-account-dialog .arsita-account-secondary {
+    color: #fff;
+    background: #7a3b12;
+}
+
+.arsita-account-dialog .arsita-account-primary {
+    color: #fff;
+    background: linear-gradient(135deg, #7a3b12, #a16207);
+}
+
+.arsita-account-dialog .arsita-account-primary:hover:not(:disabled) {
+    background: linear-gradient(135deg, #5a2d12, #8b520c);
+}
+
+#navProfile span {
+    line-height: 1.2;
+}
+
+#popupCuti.popup-overlay {
+    z-index: 15000;
+    padding: 20px;
+    background: rgba(39, 24, 15, .48);
+    backdrop-filter: blur(5px);
+    -webkit-backdrop-filter: blur(5px);
+    box-sizing: border-box;
+}
+
+#popupCuti.popup-overlay .popup-content {
+    display: block;
+    width: 100%;
+    max-width: 720px;
+    max-height: calc(100vh - 40px);
+    max-height: calc(100dvh - 40px);
+    padding: 0;
+    overflow: auto;
+    border: 1px solid #a87954;
+    border-radius: 24px;
+    background: #fff;
+    color: #432916;
+    box-shadow: 0 22px 70px rgba(51, 28, 13, .25);
+    text-align: left;
+    font-family: Inter, system-ui, Arial, sans-serif;
+    box-sizing: border-box;
+}
+
+#popupCuti #cutiFormSection,
+#popupCuti #cutiHistorySection {
+    width: 100%;
+    padding: 22px 24px 24px;
+    box-sizing: border-box;
+}
+
+#popupCuti #cutiFormSection > .popup-title-modern,
+#popupCuti #cutiHistorySection > .popup-title-modern {
+    justify-content: flex-start;
+    margin: -22px -24px 20px !important;
+    padding: 20px 24px;
+    border-bottom: 1px solid #7a3b12;
+    background: linear-gradient(135deg, #5a2d12, #7a3b12);
+    color: #fff !important;
+    font-size: 20px !important;
+}
+
+#popupCuti .popup-title-icon {
+    background: rgba(255, 255, 255, .14);
+    color: #fff;
+    box-shadow: none;
+}
+
+#popupCuti #cutiFormSection .form-group {
+    align-items: stretch;
+    margin-bottom: 16px;
+    text-align: left;
+}
+
+#popupCuti #cutiFormSection .form-group label {
+    margin-bottom: 7px;
+    color: #62462f;
+    font-size: 13px;
+    font-weight: 700;
+}
+
+#popupCuti #cutiFormSection input,
+#popupCuti #cutiFormSection select,
+#popupCuti #cutiFormSection textarea,
+#popupCuti #filterYear {
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    margin: 0;
+    padding: 11px 12px;
+    border: 1px solid #ddc9b7;
+    border-radius: 10px;
+    background: #fff;
+    color: #392b20;
+    font: inherit;
+    font-size: 14px;
+    line-height: 1.4;
+    box-shadow: none;
+    box-sizing: border-box;
+}
+
+#popupCuti #cutiFormSection textarea {
+    min-height: 100px;
+    resize: vertical;
+}
+
+#popupCuti #cutiFormSection input:focus,
+#popupCuti #cutiFormSection select:focus,
+#popupCuti #cutiFormSection textarea:focus,
+#popupCuti #filterYear:focus {
+    border-color: #7a3b12;
+    outline: 3px solid rgba(197, 139, 85, .28);
+    outline-offset: 1px;
+    box-shadow: none;
+}
+
+#popupCuti #submitCuti,
+#popupCuti #btnShowCutiHistory,
+#popupCuti #btnBackToForm,
+#popupCuti #closeCuti {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    min-height: 44px;
+    margin: 12px 0 0;
+    padding: 11px 16px;
+    border: 0;
+    border-radius: 12px !important;
+    color: #fff !important;
+    font: inherit;
+    font-size: 14px;
+    font-weight: 700 !important;
+    line-height: 1.35;
+    box-shadow: none;
+    cursor: pointer;
+    box-sizing: border-box;
+}
+
+#popupCuti #submitCuti,
+#popupCuti #btnShowCutiHistory {
+    background: linear-gradient(135deg, #7a3b12, #a16207) !important;
+}
+
+#popupCuti #submitCuti:hover,
+#popupCuti #btnShowCutiHistory:hover {
+    background: linear-gradient(135deg, #5a2d12, #8b520c) !important;
+}
+
+#popupCuti #btnBackToForm {
+    background: #f7f1eb !important;
+    color: #6f3513 !important;
+    border: 1px solid #ead8c7;
+}
+
+#popupCuti #closeCuti {
+    width: calc(100% - 48px);
+    margin: 0 24px 24px;
+    background: #f7f1eb !important;
+    color: #6f3513 !important;
+    border: 1px solid #ead8c7;
+}
+
+#popupCuti #cutiHistorySection > div {
+    margin-bottom: 14px;
+    padding: 14px;
+    border: 1px solid #ead8c7;
+    border-radius: 14px;
+    background: #fffaf5;
+    color: #62462f;
+    font-size: 13px;
+    font-weight: 700;
+}
+
+#popupCuti #cutiHistorySection table {
+    min-width: 440px;
+    border-spacing: 0 8px !important;
+    font-size: 13px;
+}
+
+#popupCuti #cutiHistorySection th {
+    padding: 10px 8px;
+    color: #745434;
+    font-size: 11px;
+}
+
+#popupCuti #cutiHistoryBody td {
+    padding: 11px 8px !important;
+    background: #fffaf5;
+    color: #432916;
+    font-weight: 600;
+}
+
+#popupCuti #cutiHistoryBody td:first-child {
+    border-radius: 10px 0 0 10px;
+}
+
+#popupCuti #cutiHistoryBody td:last-child {
+    border-radius: 0 10px 10px 0;
+}
+
+.arsita-pengajuan-swal {
+    font-family: Inter, system-ui, Arial, sans-serif;
+}
+
+.arsita-pengajuan-swal .arsita-swal-deny {
+    background: linear-gradient(135deg, #5a2d12, #7a3b12) !important;
+}
+
+#popupCuti #cutiFormSection {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 16px;
+    row-gap: 16px;
+}
+
+#popupCuti #cutiFormSection > .popup-title-modern,
+#popupCuti #cutiFormSection > #submitCuti,
+#popupCuti #cutiFormSection > #btnShowCutiHistory {
+    grid-column: 1 / -1;
+}
+
+#popupCuti #cutiFormSection > .form-group:first-of-type,
+#popupCuti #cutiFormSection > .form-group:nth-of-type(4) {
+    grid-column: 1 / -1;
+}
+
+#popupCuti #cutiFormSection .form-group {
+    min-width: 0;
+    margin-bottom: 0;
+}
+
+#popupCuti #cutiFormSection > #submitCuti,
+#popupCuti #cutiFormSection > #btnShowCutiHistory {
+    margin-top: 0;
+}
+
+#popupCuti #cutiFormSection > #submitCuti,
+#popupCuti #cutiFormSection > #btnShowCutiHistory,
+#popupCuti #btnBackToForm,
+#popupCuti #closeCuti,
+#popupCutiDetail #closeCutiDetail,
+#popupCutiDetail #btnBatalCuti {
+    gap: 9px;
+}
+
+#popupCuti #cutiFormSection > #submitCuti i,
+#popupCuti #cutiFormSection > #btnShowCutiHistory i,
+#popupCuti #btnBackToForm i,
+#popupCuti #closeCuti i,
+#popupCutiDetail #closeCutiDetail i,
+#popupCutiDetail #btnBatalCuti i {
+    font-size: 15px;
+}
+
+#popupCuti #cutiFormSection > #btnShowCutiHistory {
+    margin-top: 0;
+}
+
+#popupCuti .arsita-history-year-filter {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 0 0 14px !important;
+    padding: 12px 14px !important;
+}
+
+#popupCuti .arsita-history-year-filter label {
+    flex-shrink: 0;
+}
+
+#popupCuti #filterYear {
+    max-width: 180px;
+    min-height: 40px;
+    padding: 8px 10px;
+}
+
+#popupCuti .arsita-history-table-wrap {
+    width: 100%;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    border: 1px solid #ead8c7;
+    border-radius: 14px;
+    background: #fff;
+}
+
+#popupCuti #cutiHistorySection > .arsita-history-table-wrap {
+    margin-bottom: 14px;
+    padding: 0;
+    border: 1px solid #ead8c7;
+    background: #fff;
+}
+
+#popupCuti .arsita-history-table {
+    width: 100% !important;
+    min-width: 0 !important;
+    table-layout: fixed;
+    border-collapse: separate !important;
+    border-spacing: 0 !important;
+    font-size: 13px;
+}
+
+#popupCuti .arsita-history-table th {
+    padding: 12px 8px;
+    background: #f7f1eb;
+    color: #745434;
+    text-align: left;
+    text-transform: none;
+    letter-spacing: 0;
+    font-size: 12px;
+}
+
+#popupCuti .arsita-history-table th:first-child {
+    border-radius: 12px 0 0;
+}
+
+#popupCuti .arsita-history-table th:last-child {
+    border-radius: 0 12px 0 0;
+    text-align: center;
+}
+
+#popupCuti .arsita-history-table td {
+    min-width: 0;
+    padding: 11px 8px !important;
+    border-top: 1px solid #f0e7de !important;
+    background: #fff;
+    color: #432916;
+    font-size: 12px;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+    vertical-align: middle;
+}
+
+#popupCuti .arsita-history-table tr:hover td {
+    background: #fffaf5;
+}
+
+#popupCuti .arsita-history-table .arsita-history-empty {
+    padding: 24px 12px !important;
+    color: #806650;
+    text-align: center;
+    font-weight: 500;
+}
+
+#popupCuti .arsita-cuti-status {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    max-width: 100%;
+    padding: 6px 9px;
+    border: 1px solid #ead8c7;
+    border-radius: 999px;
+    background: #f7f1eb;
+    color: #745434;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1.3;
+    text-align: center;
+    overflow-wrap: anywhere;
+}
+
+#popupCuti .arsita-cuti-status--approved,
+#popupCuti .tr-disetujui .arsita-cuti-status {
+    border-color: #cce8d1;
+    background: #edf6ec;
+    color: #346743;
+}
+
+#popupCuti .arsita-cuti-status--rejected,
+#popupCuti .tr-ditolak .arsita-cuti-status {
+    border-color: #f0c8c2;
+    background: #ffefeb;
+    color: #94322b;
+}
+
+#popupCuti .arsita-cuti-status--pending,
+#popupCuti .tr-menunggu .arsita-cuti-status {
+    border-color: #ead8c7;
+    background: #fff5df;
+    color: #805515;
+}
+
+#popupCuti .arsita-history-detail {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 34px;
+    padding: 7px 10px;
+    border: 1px solid #ead8c7;
+    border-radius: 9px;
+    background: #fffaf5;
+    color: #6f3513;
+    font: inherit;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+#popupCuti .arsita-history-detail:hover {
+    background: #f7f1eb;
+}
+
+#popupCutiDetail.popup-overlay {
+    z-index: 16000;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    padding: 20px;
+    align-items: center;
+    justify-content: center;
+    background: rgba(39, 24, 15, .58) !important;
+    box-sizing: border-box;
+}
+
+#popupCutiDetail.popup-overlay .popup-content {
+    display: block;
+    width: 100%;
+    max-width: 520px;
+    max-height: calc(100vh - 40px);
+    max-height: calc(100dvh - 40px);
+    padding: 0;
+    overflow: auto;
+    border: 1px solid #a87954;
+    border-radius: 24px;
+    background: #fff !important;
+    color: #432916;
+    box-shadow: 0 22px 70px rgba(51, 28, 13, .25);
+    text-align: left;
+    font-family: Inter, system-ui, Arial, sans-serif;
+    box-sizing: border-box;
+}
+
+#popupCutiDetail .popup-title-modern {
+    justify-content: flex-start;
+    margin: 0 0 14px !important;
+    padding: 20px 24px;
+    border-bottom: 1px solid #7a3b12;
+    background: linear-gradient(135deg, #5a2d12, #7a3b12);
+    color: #fff !important;
+    font-size: 20px !important;
+}
+
+#popupCutiDetail .popup-title-icon {
+    background: rgba(255, 255, 255, .14);
+    color: #fff;
+    box-shadow: none;
+}
+
+#popupCutiDetail .popup-title-modern > span {
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    color: inherit;
+}
+
+#popupCutiDetail .popup-title-modern > .popup-title-icon {
+    width: 40px;
+    height: 40px;
+    min-width: 40px;
+    border-radius: 13px;
+    background: rgba(255, 255, 255, .14);
+    color: #fff;
+}
+
+#popupCutiDetail .popup-title-modern > span:last-child {
+    padding: 0;
+    font-size: inherit;
+    font-weight: inherit;
+    line-height: inherit;
+}
+
+#popupCutiDetail .arsita-cuti-detail-list {
+    padding: 4px 24px 18px;
+}
+
+#popupCutiDetail .arsita-cuti-detail-list > p {
+    display: grid;
+    grid-template-columns: minmax(95px, .6fr) minmax(0, 1fr);
+    align-items: start;
+    gap: 14px;
+    margin: 0;
+    padding: 14px 0;
+    border-bottom: 1px solid #f0e7de;
+    color: #62462f;
+    font-size: 14px;
+    line-height: 1.5;
+    text-align: left;
+}
+
+#popupCutiDetail .arsita-cuti-detail-list > p b {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 700;
+}
+
+#popupCutiDetail .arsita-cuti-detail-list > p b i {
+    width: 16px;
+    color: #8b520c;
+    text-align: center;
+}
+
+#popupCutiDetail .arsita-cuti-detail-list > p > span {
+    justify-self: end;
+    max-width: 100%;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    color: #392b20;
+    font-weight: 600;
+    text-align: right;
+    overflow-wrap: anywhere;
+}
+
+#popupCutiDetail .arsita-cuti-detail-list > p > .arsita-cuti-status {
+    display: inline-flex;
+    justify-self: end;
+    padding: 6px 10px;
+    border: 1px solid #ead8c7;
+    border-radius: 999px;
+    background: #f7f1eb;
+    color: #745434;
+}
+
+#popupCutiDetail .arsita-cuti-detail-list > p > .arsita-cuti-status--approved {
+    border-color: #cce8d1;
+    background: #edf6ec;
+    color: #346743;
+}
+
+#popupCutiDetail .arsita-cuti-detail-list > p > .arsita-cuti-status--rejected {
+    border-color: #f0c8c2;
+    background: #ffefeb;
+    color: #94322b;
+}
+
+#popupCutiDetail .arsita-cuti-rejection {
+    margin: 0 24px 18px;
+    padding: 14px;
+    border: 1px solid #f0c8c2;
+    border-radius: 14px;
+    background: #ffefeb;
+    color: #94322b;
+}
+
+#popupCutiDetail .arsita-cuti-rejection p {
+    margin: 0;
+    font-size: 13px;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+
+#popupCutiDetail .arsita-cuti-rejection p:first-child {
+    margin-bottom: 6px;
+    font-weight: 700;
+}
+
+#popupCutiDetail #btnBatalCuti,
+#popupCutiDetail #closeCutiDetail {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: calc(100% - 48px);
+    min-height: 44px;
+    margin: 0 24px 12px;
+    padding: 11px 16px;
+    border: 0;
+    border-radius: 12px;
+    font: inherit;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    box-sizing: border-box;
+}
+
+#popupCutiDetail #btnBatalCuti {
+    margin-bottom: 12px;
+}
+
+#popupCutiDetail #btnBatalCuti {
+    background: #94322b;
+    color: #fff;
+}
+
+#popupCutiDetail #closeCutiDetail {
+    margin-bottom: 24px;
+    border: 1px solid #ead8c7 !important;
+    background: #f7f1eb !important;
+    color: #6f3513 !important;
+    border-radius: 12px !important;
+    padding: 11px 16px !important;
+    font-weight: 700 !important;
+}
+
+@media (max-width: 540px) {
+    .arsita-account-overlay {
+        padding: 12px;
+    }
+
+    .arsita-account-dialog {
+        max-height: calc(100vh - 24px);
+        max-height: calc(100dvh - 24px);
+        border-radius: 20px;
+    }
+
+    .arsita-account-header {
+        padding: 19px 18px 16px;
+    }
+
+    .arsita-account-dialog h2 {
+        font-size: 19px;
+    }
+
+    .arsita-account-menu-body,
+    .arsita-account-form-content {
+        padding: 18px;
+    }
+
+    .arsita-account-grid {
+        grid-template-columns: 1fr;
+        gap: 14px;
+    }
+
+    .arsita-account-footer {
+        padding: 14px 18px;
+    }
+
+    .arsita-account-footer button {
+        flex: 1;
+    }
+
+    #popupCuti.popup-overlay {
+        padding: 12px;
+    }
+
+    #popupCuti.popup-overlay .popup-content {
+        max-height: calc(100vh - 24px);
+        max-height: calc(100dvh - 24px);
+        border-radius: 20px;
+    }
+
+    #popupCuti #cutiFormSection,
+    #popupCuti #cutiHistorySection {
+        padding: 18px;
+    }
+
+    #popupCuti #cutiFormSection {
+        grid-template-columns: 1fr;
+        row-gap: 14px;
+    }
+
+    #popupCuti #cutiFormSection > .form-group:first-of-type,
+    #popupCuti #cutiFormSection > .form-group:nth-of-type(4) {
+        grid-column: auto;
+    }
+
+    #popupCuti #cutiFormSection > .popup-title-modern,
+    #popupCuti #cutiHistorySection > .popup-title-modern {
+        margin: -18px -18px 18px !important;
+        padding: 18px;
+        font-size: 18px !important;
+    }
+
+    #popupCuti #closeCuti {
+        width: calc(100% - 36px);
+        margin: 0 18px 18px;
+    }
+
+    #popupCuti .arsita-history-year-filter {
+        align-items: stretch;
+        flex-direction: column;
+        gap: 8px;
+    }
+
+    #popupCuti #filterYear {
+        max-width: none;
+    }
+
+    #popupCuti .arsita-history-table,
+    #popupCuti .arsita-history-table tbody,
+    #popupCuti .arsita-history-table tr,
+    #popupCuti .arsita-history-table td {
+        display: block;
+        width: 100%;
+        box-sizing: border-box;
+    }
+
+    #popupCuti .arsita-history-table thead {
+        display: none;
+    }
+
+    #popupCuti #cutiHistorySection > .arsita-history-table-wrap {
+        overflow: visible;
+        border: 0;
+        background: transparent;
+    }
+
+    #popupCuti .arsita-history-table tbody {
+        display: grid;
+        gap: 12px;
+    }
+
+    #popupCuti .arsita-history-table tr {
+        padding: 8px 12px;
+        border: 1px solid #ead8c7;
+        border-radius: 14px;
+        background: #fff;
+        box-shadow: 0 5px 14px rgba(64, 33, 13, .07);
+    }
+
+    #popupCuti .arsita-history-table td {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 9px 0 !important;
+        border-top: 1px solid #f0e7de !important;
+        background: transparent !important;
+        text-align: right;
+    }
+
+    #popupCuti .arsita-history-table td:first-child {
+        border-top: 0 !important;
+    }
+
+    #popupCuti .arsita-history-table td::before {
+        flex: 0 0 82px;
+        color: #806650;
+        content: attr(data-label);
+        font-size: 11px;
+        font-weight: 700;
+        text-align: left;
+    }
+
+    #popupCuti .arsita-history-table td.arsita-history-empty {
+        display: block;
+        padding: 22px 14px !important;
+        border: 1px solid #ead8c7 !important;
+        border-radius: 14px;
+        background: #fffaf5 !important;
+        text-align: center;
+    }
+
+    #popupCuti .arsita-history-table td.arsita-history-empty::before {
+        content: none;
+    }
+
+    #popupCuti .arsita-history-table .arsita-history-detail {
+        min-height: 32px;
+    }
+
+    #popupCutiDetail.popup-overlay {
+        padding: 12px;
+    }
+
+    #popupCutiDetail.popup-overlay .popup-content {
+        max-height: calc(100vh - 24px);
+        max-height: calc(100dvh - 24px);
+        border-radius: 20px;
+    }
+
+    #popupCutiDetail .popup-title-modern {
+        padding: 18px;
+        font-size: 18px !important;
+    }
+
+    #popupCutiDetail .arsita-cuti-detail-list {
+        padding: 4px 18px 14px;
+    }
+
+    #popupCutiDetail .arsita-cuti-rejection {
+        margin-right: 18px;
+        margin-left: 18px;
+    }
+
+    #popupCutiDetail #btnBatalCuti,
+    #popupCutiDetail #closeCutiDetail {
+        width: calc(100% - 36px);
+        margin-right: 18px;
+        margin-left: 18px;
+    }
+
+    #popupCutiDetail #closeCutiDetail {
+        margin-bottom: 18px;
+    }
+}

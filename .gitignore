@@ -6,12 +6,14 @@
 #   application/config/qr_config.php
 #   application/config/simrs_access.php
 #   application/config/constants.php
+#   application/controllers/User.php
 
 # Credentials and secrets
 /application/config/database.php
 /application/config/qr_config.php
 /application/config/simrs_access.php
 /application/config/constants.php
+/application/controllers/User.php
 /application/config/development/
 /application/config/testing/
 /application/config/production/
