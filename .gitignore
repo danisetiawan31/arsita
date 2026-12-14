@@ -1,0 +1,94 @@
+# ARSITA (CodeIgniter 3)
+#
+# First-time setup: copy each *.example file to the same name without
+# ".example", then fill in the real values. Never commit the real files.
+#   application/config/database.php
+#   application/config/qr_config.php
+#   application/config/simrs_access.php
+#   application/config/constants.php
+
+# Credentials and secrets
+/application/config/database.php
+/application/config/qr_config.php
+/application/config/simrs_access.php
+/application/config/constants.php
+/application/config/development/
+/application/config/testing/
+/application/config/production/
+/latest_*.txt
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Personal, payroll and hospital data
+/uploads/*
+!/uploads/foto_profile/
+/uploads/foto_profile/*
+!/uploads/foto_profile/.htaccess
+!/uploads/slipgaji/
+/uploads/slipgaji/*
+!/uploads/slipgaji/.gitkeep
+*.xls
+*.xlsx
+*.csv
+*.pdf
+*.doc
+*.docx
+
+# Database dumps and local databases
+*.sql.gz
+*.dump
+*.sqlite
+*.db
+
+# Archives and code snapshots
+*.zip
+*.rar
+*.7z
+*.tar
+*.tar.gz
+
+# Stale backup copies (edit the unsuffixed file instead)
+*\ -\ Copy*
+*-Copy*
+*_ori.php
+*\ original.php
+*[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9].php
+/application/views/admin/backup/
+/application/models/User_model__.php
+/client_web/scan*.html
+!/client_web/scan.html
+!/client_web/scan_simrs.html
+
+# Runtime files
+*.log
+/application/cache/*
+!/application/cache/index.html
+!/application/cache/.htaccess
+/application/logs/*
+!/application/logs/index.html
+!/application/logs/.htaccess
+
+# Test output (browser profiles hold cookies and saved data)
+/tests/tests/
+/tests/results/
+browser-profile*/
+
+# Dependencies
+/vendor/
+node_modules/
+composer.lock
+
+# Editors, tools and operating systems
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+/nbproject/
+*.sublime-workspace
+*.sublime-project
+.claude/settings.local.json
