@@ -4,9 +4,9 @@
 
 Copies of this code have contained planted web shells. Do not run, serve or deploy a tree, and do not stage files with `git add .`, until it has been checked for PHP files that do not belong to the application.
 
-## Do not change the project's code
+## Changing code
 
-Do not edit, add or delete application files unless the user asks for it. Put AI-agent artifacts (reports, notes, plans, scripts, proposed changes) in `.agents/`. Proposed code changes go to `.agents/changes/<same path>` with a patch.
+This repository is git-managed, so make code changes directly in the application files, on a feature branch. AI-agent artifacts (reports, notes, plans, helper scripts, the Docker setup) stay in `.agents/`. Commit or push only when asked.
 
 ## What this is
 
@@ -56,6 +56,8 @@ Known failures:
 - Admin web: `controllers/admin/` + `views/admin/`. Session login with mandatory TOTP (`Login`, `Mfa`).
 - Employee phone web app: static HTML/JS in `client_web/` calling `controllers/api/` with PIN login and a JWT (`Jwt_lib`). `scan.html` handles attendance and account; `scan_simrs.html` handles SIMRS access.
 - QR display screens: `admin/Liveqr`.
+
+**iPhone/iPad only:** `client_web/js/platform-gate.js` blocks the employee web app on Android (they get the native app) and desktop, by User-Agent. It must be the first script in `<head>`; `index.html`, `scan.html` and `scan_simrs.html` load it, so a new page needs it too. It is guidance, not security: the API stays open for the Android app.
 
 **Auth is spread out.** There is no base controller, so each controller guards itself. The `SingleDevice` hook enforces one active session per backend user and limits the `approver_simrs` role to a route allowlist; it lets anonymous requests through. A new route for that role must be added to the allowlist.
 
