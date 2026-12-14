@@ -5,6 +5,8 @@ name: absen-qr
 services:
   nginx:
     image: nginx:1.28-alpine
+    # Lets the bind mounts be read on Linux with SELinux. Ignored elsewhere.
+    security_opt: ["label=disable"]
     ports:
       # Localhost only: development setup with weak default passwords.
       - "127.0.0.1:${APP_PORT:-8088}:80"
@@ -20,6 +22,7 @@ services:
 
   php:
     build: ./php
+    security_opt: ["label=disable"]
     environment:
       DB_HOST: db
       DB_USER: absen
@@ -61,6 +64,7 @@ services:
 
   db:
     image: mariadb:11.8
+    security_opt: ["label=disable"]
     command:
       - --lower-case-table-names=1
       - --sql-mode=NO_ENGINE_SUBSTITUTION
@@ -83,6 +87,37 @@ services:
       start_period: 20s
     networks: [backend]
     restart: unless-stopped
+
+  # One-off tools, run with "docker compose run --rm <name>". They behave the same from
+  # any shell and operating system, so prefer this to host scripts.
+  load-data:
+    image: mariadb:11.8
+    profiles: [tools]
+    security_opt: ["label=disable"]
+    environment:
+      MYSQL_PWD: ${DB_PASSWORD:-absen_local}
+    volumes:
+      - ./db:/sql:ro
+    entrypoint: ["sh", "-c", "mariadb -h db -uabsen < /sql/05-dummy-data.sql && echo 'dummy data loaded'"]
+    depends_on:
+      db:
+        condition: service_healthy
+    networks: [backend]
+
+  dummy-data:
+    image: python:3.13-alpine
+    profiles: [tools]
+    security_opt: ["label=disable"]
+    volumes:
+      - ../:/work
+    # The chown keeps the files owned by you, not root, on Linux.
+    command:
+      - sh
+      - -c
+      - >-
+        pip install -q openpyxl bcrypt && python /work/tools/make_dummy_data.py &&
+        chown "$$(stat -c %u:%g /work)" /work/local-accounts.xlsx /work/docker/db/05-dummy-data.sql
+    network_mode: bridge
 
 networks:
   frontend:

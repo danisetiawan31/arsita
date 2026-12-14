@@ -1,6 +1,7 @@
 #!/bin/sh
-# Makes an HTTPS certificate for one IP address. Run from the project root:
-#   docker run --rm -v "${PWD}/.agents/docker/lan:/lan" alpine:3.22 sh /lan/make-cert.sh 192.168.1.10
+# Makes an HTTPS certificate for one IP address. Runs inside a container: set LAN_IP in
+# .agents/docker/.env, then from the project root:
+#   docker compose -f .agents/docker/compose.yaml -f .agents/docker/compose.lan.yaml run --rm cert
 set -eu
 IP="${1:?usage: make-cert.sh <this computer's LAN IP>}"
 command -v openssl >/dev/null || apk add -q openssl
@@ -16,6 +17,8 @@ printf 'subjectAltName=IP:%s\nextendedKeyUsage=serverAuth\nkeyUsage=critical,dig
 openssl x509 -req -in server.csr -CA ca.crt -CAkey ca.key -CAcreateserial -sha256 -days 397 -extfile ext -out server.crt
 
 mkdir -p /lan/certs
+# umask 077 also applies to a new folder, but nginx has to enter it to serve ca.crt.
+chmod 755 /lan/certs
 cp ca.crt server.crt server.key /lan/certs/
 chmod 644 /lan/certs/*.crt
 chown -R "$(stat -c %u:%g /lan)" /lan/certs
