@@ -13,11 +13,6 @@ services:
       - ../../client_web:/var/www/html/client_web:ro
       - ../../assets:/var/www/html/assets:ro
       - uploads:/var/www/html/uploads:ro
-      # Changed versions of web pages (iOS-only gate), see .agents/changes.
-      - ../changes/client_web/index.html:/var/www/html/client_web/index.html:ro
-      - ../changes/client_web/scan.html:/var/www/html/client_web/scan.html:ro
-      - ../changes/client_web/scan_simrs.html:/var/www/html/client_web/scan_simrs.html:ro
-      - ../changes/client_web/js/platform-gate.js:/etc/nginx/agents/platform-gate.js:ro
     depends_on:
       - php
     networks: [frontend, backend]

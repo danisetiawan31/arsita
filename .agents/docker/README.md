@@ -4,7 +4,7 @@ Local development only. The containers listen on `127.0.0.1` and hold fake data.
 All logins are listed in `../local-accounts.xlsx` (not in git; the command under **Fake data**
 creates it).
 A git clone has no secret config files; Docker then loads their `.example` templates.
-Nothing here changes the application's own files.
+The setup runs the application code from this repository.
 
 ## Requirements
 
@@ -26,7 +26,7 @@ docker compose -f .agents/docker/compose.yaml down -v            # stop, erase d
 Code edits under `application/`, `client_web/` and `assets/` apply on refresh.
 To change the port or passwords, copy `.env.example` to `.env` in this folder.
 
-A file that needs changing is copied to `../changes/<same path>`, edited there, and
+Application code is edited directly. An older change that is still kept apart is copied to `../changes/<same path>`, edited there, and
 mounted over the original in `compose.yaml`. After editing the original of such a
 file, carry the edit into the copy: the container runs the copy.
 
@@ -61,7 +61,7 @@ docker run --rm -v "${PWD}/.agents:/work" python:3.13-alpine sh -c "pip install 
 
 ## iPhone and iPad only
 
-The employee web app is blocked on Android and desktop (`../changes/client_web/`).
+The employee web app is blocked on Android and desktop (`client_web/js/platform-gate.js`).
 To use it from a computer, open the browser developer tools, turn on device
 emulation, pick an **iPhone** preset and reload.
 
