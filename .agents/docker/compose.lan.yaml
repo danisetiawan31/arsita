@@ -6,3 +6,13 @@ services:
     volumes:
       - ./lan/nginx.conf:/etc/nginx/conf.d/lan.conf:ro
       - ./lan/certs:/etc/nginx/certs:ro
+
+  # One-off tool: makes the certificate for LAN_IP (see README.md).
+  cert:
+    image: alpine:3.22
+    profiles: [tools]
+    command: ["sh", "/lan/make-cert.sh", "${LAN_IP}"]
+    security_opt: ["label=disable"]
+    volumes:
+      - ./lan:/lan
+    network_mode: bridge

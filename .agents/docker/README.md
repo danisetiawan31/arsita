@@ -8,8 +8,11 @@ The setup runs the application code from this repository.
 
 ## Requirements
 
-Docker with Compose v2: Docker Desktop (Windows, macOS) or Docker Engine (Linux).
+Docker with Compose v2 or later: Docker Desktop (Windows, macOS) or Docker Engine (Linux).
 Docker does not run natively on the BSDs; use a Linux VM there.
+
+Every command on this page is the same in PowerShell, cmd, Git Bash, bash and zsh.
+AI agents: read [AGENTS.md](AGENTS.md) in this folder first.
 
 ## Commands
 
@@ -25,6 +28,8 @@ docker compose -f .agents/docker/compose.yaml down -v            # stop, erase d
 
 Code edits under `application/`, `client_web/` and `assets/` apply on refresh.
 To change the port or passwords, copy `.env.example` to `.env` in this folder.
+If you keep a `compose.local.yaml` here for your own machine (it is not in git), add
+`-f .agents/docker/compose.local.yaml` after `compose.yaml` in every command.
 
 Application code is edited directly. An older change that is still kept apart is copied to `../changes/<same path>`, edited there, and
 mounted over the original in `compose.yaml`. After editing the original of such a
@@ -49,14 +54,15 @@ A new database loads it automatically (`db/05-dummy-data.sql`). To reload it int
 a running one, which replaces only the dummy rows (IDs 101 and up):
 
 ```bash
-docker compose -f .agents/docker/compose.yaml exec -T db sh -c 'mariadb -uabsen -p"$MARIADB_PASSWORD" < /docker-entrypoint-initdb.d/05-dummy-data.sql'
+docker compose -f .agents/docker/compose.yaml run --rm load-data
 ```
 
 Dates are relative to the day of generation. To move them to today, regenerate
-the SQL and the Excel file, then reload:
+the SQL and the Excel file (needs internet), then reload:
 
 ```bash
-docker run --rm -v "${PWD}/.agents:/work" python:3.13-alpine sh -c "pip install -q openpyxl bcrypt && python /work/tools/make_dummy_data.py"
+docker compose -f .agents/docker/compose.yaml run --rm dummy-data
+docker compose -f .agents/docker/compose.yaml run --rm load-data
 ```
 
 ## iPhone and iPad only
@@ -69,19 +75,22 @@ emulation, pick an **iPhone** preset and reload.
 
 Camera and GPS need HTTPS, so there is a second, opt-in listener on your LAN address.
 It serves only the employee app and its API; admin pages stay on localhost.
-From the project root, with `IP` set to this computer's address:
+
+1. Copy `.env.example` to `.env` (if you have not) and set `LAN_IP` to this computer's
+   address. Find it with `ipconfig` (Windows), `ipconfig getifaddr en0` (macOS) or
+   `ip -4 addr` (Linux).
+2. Make the certificate (once per address), then start:
 
 ```bash
-IP=192.168.1.10
-docker run --rm -v "${PWD}/.agents/docker/lan:/lan" alpine:3.22 sh /lan/make-cert.sh $IP   # once per IP
-LAN_IP=$IP docker compose -f .agents/docker/compose.yaml -f .agents/docker/compose.lan.yaml up -d
+docker compose -f .agents/docker/compose.yaml -f .agents/docker/compose.lan.yaml run --rm cert
+docker compose -f .agents/docker/compose.yaml -f .agents/docker/compose.lan.yaml up -d
 ```
 
-PowerShell: `$env:LAN_IP="..."` instead of the `LAN_IP=` prefix.
+If Windows or macOS asks about the firewall, allow Docker on private networks.
 
-On the phone, on the same network, open `https://IP:8443/client_web/` and accept the
+On the phone, on the same network, open `https://LAN_IP:8443/client_web/` and accept the
 certificate warning (Safari: **Show Details > visit this website**). To remove the warning
-on iPhone: open `https://IP:8443/arsita-ca.crt`, install the profile in **Settings**, then
+on iPhone: open `https://LAN_IP:8443/arsita-ca.crt`, install the profile in **Settings**, then
 enable it under **General > About > Certificate Trust Settings**.
 
 Show the QR to scan on the computer: <http://localhost:8088/index.php/admin/liveqr>.

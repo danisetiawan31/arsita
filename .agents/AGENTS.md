@@ -14,6 +14,12 @@ ARSITA: a hospital staff attendance system (QR + GPS) on CodeIgniter 3, extended
 
 `readme.rst`/`composer.json` are stock CodeIgniter and say nothing about this app. There is no build step, linter or PHPUnit setup (`composer test:coverage` points at a missing directory).
 
+## Docker
+
+Before any Docker task, including `/init` and "set up Docker for this project", read
+[docker/AGENTS.md](docker/AGENTS.md). Every change to the Docker setup must be cross-platform:
+it has to work for everyone, not only on one machine.
+
 ## Commands
 
 ```bash
