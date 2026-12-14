@@ -1,0 +1,70 @@
+RewriteEngine On
+
+# ==================================================
+# 1. Pastikan Authorization header tidak hilang
+# ==================================================
+RewriteCond %{HTTP:Authorization} ^(.*)
+RewriteRule .* - [E=HTTP_AUTHORIZATION:%1]
+
+# ==================================================
+# 2. Nonaktifkan directory listing
+# ==================================================
+Options -Indexes
+
+# ==================================================
+# 3. Blokir akses ke file sensitif
+# ==================================================
+<FilesMatch "(^\.|\.env|\.git|\.log|composer\.json|composer\.lock|package\.json|phpunit\.xml)">
+    Require all denied
+</FilesMatch>
+
+# ==================================================
+# 4. Blokir akses ke folder sensitif
+# ==================================================
+RedirectMatch 403 ^/(application|system|vendor|tests)/
+
+# ==================================================
+# 5. Allow akses langsung ke folder client_web
+# ==================================================
+RewriteRule ^client_web/(.*)$ client_web/$1 [L]
+
+# ==================================================
+# 6. Proteksi dari metode HTTP berbahaya
+# ==================================================
+<LimitExcept GET POST PUT DELETE>
+    Require all denied
+</LimitExcept>
+
+# ==================================================
+# 7. Blokir basic SQL Injection & XSS pattern
+# (filter ringan, jangan terlalu agresif)
+# ==================================================
+RewriteCond %{QUERY_STRING} (\<|%3C).*script [NC,OR]
+RewriteCond %{QUERY_STRING} (union.*select|select.*from|insert.*into|drop.*table|update.*set) [NC,OR]
+RewriteCond %{QUERY_STRING} (base64_encode|benchmark|sleep\() [NC]
+RewriteRule .* - [F,L]
+
+# ==================================================
+# 8. Security Headers (jika mod_headers aktif)
+# ==================================================
+<IfModule mod_headers.c>
+    Header always set X-Frame-Options "SAMEORIGIN"
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set X-XSS-Protection "1; mode=block"
+    Header always set Referrer-Policy "strict-origin-when-cross-origin"
+</IfModule>
+
+# ==================================================
+# 9. Batasi ukuran upload (opsional)
+# ==================================================
+php_value upload_max_filesize 10M
+php_value post_max_size 10M
+php_value max_execution_time 60
+php_value max_input_time 60
+
+# ==================================================
+# 10. CodeIgniter routing (AMAN)
+# ==================================================
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteRule ^(.*)$ index.php/$1 [L]
