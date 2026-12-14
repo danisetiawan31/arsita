@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="id">
+<head>
+    <meta charset="utf-8">
+    <script src="js/platform-gate.js"></script>
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#713a1d">
+    <meta name="referrer" content="same-origin">
+    <title>Akses SIMRS · ARSITA</title>
+    <link rel="icon" href="../assets/image/favicon.ico" type="image/x-icon">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+    <link rel="stylesheet" href="css/scan_simrs.css?v=20261026_assistance_status">
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11" defer></script>
+    <script src="js/simrs_history_calendar.js?v=20261022_scan_redesign_1" defer></script>
+    <script src="../assets/js/simrs_tolerance.js?v=20261026_assistance_status" defer></script>
+    <script src="js/scan_simrs.js?v=20261026_assistance_status" defer></script>
+</head>
+<body>
+    <div class="app-shell">
+        <header class="user-header">
+            <div class="header-avatar" aria-hidden="true"><i class="fa-solid fa-user"></i><img id="userHeaderPhoto" alt="" hidden></div>
+            <div class="header-copy">
+                <span id="userHeaderName" class="header-user">Memuat nama…</span>
+                <div class="header-meta"><i class="fa-regular fa-clock" aria-hidden="true"></i><span id="userHeaderClock">Memuat waktu…</span><span class="time-zone">WIB</span></div>
+            </div>
+            <a id="backToArsita" class="back-link" href="scan.html" aria-label="Kembali ke halaman absen"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i><span>Kembali</span></a>
+        </header>
+        <main class="page">
+            <section class="card scanner-card" aria-labelledby="scannerHeading">
+                <div id="scanLanding">
+                <div class="scanner-hero">
+                    <div class="hero-icon" aria-hidden="true"><i class="fa-solid fa-qrcode"></i></div>
+                    <span class="eyebrow">AKSES SIMRS</span>
+                    <h1 id="scannerHeading">Masuk ke SIMRS</h1>
+                    <p class="hero-description">Pindai QR pada layar komputer untuk melanjutkan login.</p>
+                    <button id="startSimrsScan" type="button" class="button button-primary start-scan-button" disabled><i class="fa-solid fa-qrcode" aria-hidden="true"></i><span>Scan QR SIMRS</span></button>
+                    <button id="openSimrsHistory" type="button" class="button history-button"><i class="fa-regular fa-calendar-days" aria-hidden="true"></i><span>Riwayat akses</span><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>
+                </div>
+                <div id="simrsStatus" class="notice" role="status" aria-live="polite">Memeriksa akses akun Anda…</div>
+                <!-- Wrapper tetap tersembunyi walaupun skrip memperbarui ringkasan lama. -->
+                <div hidden style="display:none!important" aria-hidden="true">
+                <section id="simrsTolerance" class="tolerance-card" aria-labelledby="simrsToleranceHeading" hidden>
+                    <div class="tolerance-heading"><span class="tolerance-icon" aria-hidden="true"><i class="fa-solid fa-mobile-screen-button"></i></span><div><h2 id="simrsToleranceHeading">Penggunaan Bantuan Login</h2><p id="simrsTolerancePeriod"></p></div></div>
+                    <strong id="simrsToleranceUsage"></strong><progress id="simrsToleranceProgress" max="100" value="0" aria-label="Penggunaan bantuan login tanpa HP" hidden></progress>
+                    <p id="simrsToleranceDetail"></p>
+                </section>
+                </div>
+                <div class="account-note">
+                    <h2 id="accountHeading" class="sr-only">Memuat akun…</h2>
+                    <p id="eligibilityNotice" class="muted">Menyiapkan informasi akses SIMRS.</p>
+                    <p id="locationNotice" class="location-notice" hidden></p>
+                    <button id="reloadSimrsAccess" type="button" class="text-button"><i class="fa-solid fa-arrow-rotate-right" aria-hidden="true"></i> Muat ulang akses</button>
+                </div>
+                </div>
+                <section id="approvalResult" class="approval" aria-labelledby="approvalTitle" hidden>
+                    <i class="fa-solid fa-circle-check approval-icon" aria-hidden="true"></i><div><h3 id="approvalTitle">Akses SIMRS disetujui</h3><p id="approvedModule"></p><p id="approvedUser" class="muted"></p></div>
+                </section>
+                <section id="doctorLoginPanel" class="doctor-login-panel" aria-labelledby="doctorLoginHeading" hidden>
+                    <div class="panel-heading"><div><span class="eyebrow">KOMPUTER TERHUBUNG</span><h2 id="doctorLoginHeading">Pilih akses SIMRS</h2></div><span class="panel-icon" aria-hidden="true"><i class="fa-solid fa-hospital-user"></i></span></div>
+                    <p id="doctorPcContext" class="pc-context"></p>
+                    <div class="account-search-row"><label class="account-search" for="doctorAccountSearch"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><input id="doctorAccountSearch" type="search" maxlength="100" placeholder="Cari modul, poli, atau ruangan…" autocomplete="off" aria-describedby="doctorAccountCount"></label><span id="doctorAccountCount" class="account-count" aria-live="polite"></span></div>
+                    <div id="doctorAccountList" class="doctor-account-list"></div>
+                    <p id="doctorAccountEmpty" class="account-empty" role="status" hidden>Tidak ada akses yang sesuai dengan pencarian.</p>
+                    <div class="doctor-action-footer">
+                        <p id="selectedDoctorAccount" class="selected-account" hidden></p>
+                        <p id="doctorLoginNotice" class="muted" role="status" aria-live="polite"></p>
+                        <div class="scan-actions"><button id="authorizeDoctorLogin" type="button" class="button button-primary" disabled><i class="fa-solid fa-right-to-bracket" aria-hidden="true"></i><span>Masuk di PC ini</span></button><button id="cancelDoctorLogin" type="button" class="button button-secondary">Batalkan</button></div>
+                    </div>
+                </section>
+            </section>
+            <footer class="page-footer">ARSITA · RSUP Dr. Sitanala</footer>
+        </main>
+    </div>
+    <section id="cameraOverlay" class="camera-overlay" role="dialog" aria-modal="true" aria-labelledby="cameraOverlayHeading" hidden>
+        <div id="cameraFrame" class="camera-frame">
+            <video id="simrsPreview" autoplay muted playsinline aria-label="Pratinjau kamera pemindai QR"></video>
+            <canvas id="cameraSnapshot" aria-hidden="true" hidden></canvas>
+            <div id="cameraPlaceholder" class="camera-placeholder"><i class="fa-solid fa-camera" aria-hidden="true"></i><strong>Menyiapkan kamera…</strong><span>Izinkan akses kamera untuk memindai QR.</span></div>
+            <div id="scanReticle" class="scan-reticle" aria-hidden="true"><span class="reticle-corner top-left"></span><span class="reticle-corner top-right"></span><span class="reticle-corner bottom-left"></span><span class="reticle-corner bottom-right"></span><span class="scan-beam"></span><i class="fa-solid fa-check reticle-check"></i></div>
+            <div id="cameraFoundLabel" class="camera-found-label" role="status" hidden><i class="fa-solid fa-circle-check" aria-hidden="true"></i><span>QR ditemukan</span></div>
+            <span id="cameraBadge" class="camera-badge" hidden><span></span>Kamera aktif</span>
+        </div>
+        <div class="camera-toolbar"><div><span class="camera-eyebrow">ARSITA</span><h2 id="cameraOverlayHeading">Pindai QR SIMRS</h2></div><button id="stopSimrsScan" type="button" class="camera-icon-button" aria-label="Tutup kamera" hidden><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>
+        <div class="camera-guidance"><p id="cameraStatus" role="status" aria-live="polite">Posisikan QR di dalam bingkai.</p><span>QR ditampilkan pada layar komputer SIMRS.</span><button id="toggleSimrsTorch" type="button" class="camera-icon-button torch-button" aria-label="Nyalakan senter" aria-pressed="false" hidden><i class="fa-solid fa-bolt" aria-hidden="true"></i></button></div>
+    </section>
+    <div id="simrsHistoryOverlay" class="dialog-overlay" hidden>
+        <section class="history-dialog" role="dialog" aria-modal="true" aria-labelledby="historyHeading" tabindex="-1">
+            <div class="section-heading"><div><span class="eyebrow">AKTIVITAS ANDA</span><h2 id="historyHeading">Riwayat akses SIMRS</h2></div><button id="closeSimrsHistory" class="dialog-close" type="button" aria-label="Tutup riwayat akses"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>
+            <div class="history-toolbar"><div class="history-month-navigation"><button id="historyPreviousMonth" class="calendar-nav" type="button" aria-label="Bulan sebelumnya"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i></button><h3 id="historyMonthLabel">Memuat bulan…</h3><button id="historyNextMonth" class="calendar-nav" type="button" aria-label="Bulan berikutnya"><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button></div><label class="month-picker"><span class="sr-only">Pilih bulan riwayat</span><i class="fa-regular fa-calendar" aria-hidden="true"></i><input id="historyMonthPicker" type="month" min="2000-01" max="2100-12" aria-label="Pilih bulan riwayat"></label></div>
+            <div class="history-summary"><span id="historyMonthTotal">0 akses</span><button id="historyAllDates" class="text-button" type="button">Semua tanggal</button><button id="refreshSimrsHistory" class="text-button" type="button"><i class="fa-solid fa-arrow-rotate-right" aria-hidden="true"></i> Perbarui</button></div>
+            <div id="simrsCalendar" class="simrs-calendar" aria-label="Kalender riwayat akses"></div>
+            <p class="calendar-legend"><span aria-hidden="true"></span>Tanda pada tanggal menunjukkan adanya riwayat akses SIMRS.</p>
+            <div class="history-day-heading"><h3 id="historySelectedDate">Semua tanggal</h3></div>
+            <p id="historyNotice" class="muted" role="status" aria-live="polite"></p>
+            <div id="simrsHistory" class="history-list"></div>
+            <nav id="historyPagination" class="history-pagination" aria-label="Halaman riwayat" hidden><button id="previousSimrsHistory" type="button" class="button button-secondary" disabled><i class="fa-solid fa-chevron-left" aria-hidden="true"></i> Sebelumnya</button><span id="simrsHistoryPage" class="muted">Halaman 1</span><button id="nextSimrsHistory" type="button" class="button button-secondary" disabled>Berikutnya <i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button></nav>
+        </section>
+    </div>
+    <div id="doctorTakeoverOverlay" class="dialog-overlay" hidden><section class="takeover-dialog" role="dialog" aria-modal="true" aria-labelledby="takeoverHeading" aria-describedby="activeDoctorSessionDetails" tabindex="-1"><span class="takeover-icon" aria-hidden="true"><i class="fa-solid fa-desktop"></i></span><span class="eyebrow">AKSES MASIH AKTIF</span><h2 id="takeoverHeading">Pindahkan akses ke perangkat ini?</h2><p>Akun dokter Anda sedang dipakai di perangkat lain. Melanjutkan akan mengakhiri akses tersebut.</p><div id="activeDoctorSessionDetails" class="active-session-details"></div><div class="scan-actions"><button id="confirmDoctorTakeover" type="button" class="button button-primary">Pindahkan akses</button><button id="cancelDoctorTakeover" type="button" class="button button-secondary">Batal</button></div></section></div>
+    <noscript><p class="notice">Aktifkan JavaScript untuk memindai QR Akses SIMRS.</p></noscript>
+</body>
+</html>

@@ -1,0 +1,8 @@
+# Adds HTTPS on the local network for testing with real phones. See README.md.
+services:
+  nginx:
+    ports:
+      - "${LAN_IP:?set LAN_IP to the address of this computer}:${LAN_PORT:-8443}:443"
+    volumes:
+      - ./lan/nginx.conf:/etc/nginx/conf.d/lan.conf:ro
+      - ./lan/certs:/etc/nginx/certs:ro
