@@ -40,15 +40,16 @@ p5_check(is_string($pdfBytes) && strpos($pdfBytes, '%PDF-') === 0, '5a: dompdf 3
 // 5b: PhpSpreadsheet 1.30.9 replacing legacy PHPExcel
 // ---------------------------------------------------------------------------
 require_once APPPATH . 'third_party/PhpSpreadsheet/autoload.php';
-$psComposer = json_decode((string) file_get_contents(APPPATH . 'third_party/PhpSpreadsheet/composer.lock'), true);
+$psInstalled = json_decode((string) file_get_contents(APPPATH . 'third_party/PhpSpreadsheet/vendor/composer/installed.json'), true);
+$psPkgs = isset($psInstalled['packages']) && is_array($psInstalled['packages']) ? $psInstalled['packages'] : (is_array($psInstalled) ? $psInstalled : []);
 $psVer = '';
-foreach (($psComposer['packages'] ?? []) as $pkg) {
+foreach ($psPkgs as $pkg) {
     if (($pkg['name'] ?? '') === 'phpoffice/phpspreadsheet') {
         $psVer = (string) ($pkg['version'] ?? '');
         break;
     }
 }
-p5_check(version_compare($psVer, '1.30.9', '>='), '5b: PhpSpreadsheet >= 1.30.9 vendored (found ' . $psVer . ')');
+p5_check(version_compare(ltrim($psVer, 'v'), '1.30.9', '>='), '5b: PhpSpreadsheet >= 1.30.9 vendored (found ' . $psVer . ')');
 
 $spread = new \PhpOffice\PhpSpreadsheet\Spreadsheet();
 $spread->getActiveSheet()->setCellValueExplicit('A1', '=1+1', \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);

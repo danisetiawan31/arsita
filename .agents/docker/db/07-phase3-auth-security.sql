@@ -29,4 +29,4 @@ USE db_karyawan_qr;
 
 ALTER TABLE karyawan
   ADD COLUMN IF NOT EXISTS pin_hmac CHAR(64) NULL AFTER pin_sha256,
-  ADD KEY idx_karyawan_pin_hmac (pin_hmac);
+  ADD INDEX IF NOT EXISTS idx_karyawan_pin_hmac (pin_hmac);

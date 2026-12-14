@@ -322,10 +322,22 @@ class Master_Karyawan extends CI_Controller
             $data['tgl_nonaktif'] = null;
         }
 
+        $existing = $this->Karyawan_model->get_by_id($id);
+        $identityChanged = false;
+        if ($existing) {
+            $oldNip = (string) (is_object($existing) ? ($existing->nip ?? '') : ($existing['nip'] ?? ''));
+            $oldStatus = (string) (is_object($existing) ? ($existing->status_pegawai ?? '') : ($existing['status_pegawai'] ?? ''));
+            $newNip = array_key_exists('nip', $data) ? (string) ($data['nip'] ?? '') : $oldNip;
+            $newStatus = array_key_exists('status_pegawai', $data) ? (string) ($data['status_pegawai'] ?? '') : $oldStatus;
+            $identityChanged = ($newNip !== $oldNip) || ($newStatus !== $oldStatus);
+        }
+
         // =========================
         // UPDATE
         // =========================
-        if ($this->db_siap->field_exists('slip_verified', 'karyawan')) {
+        // Only approve salary-slip identity when an admin explicitly changes NIP/status in this save;
+        // otherwise keep existing slip_verified untouched so unrelated edits never bypass verify_slip().
+        if ($identityChanged && $this->db_siap->field_exists('slip_verified', 'karyawan')) {
             $data['slip_verified'] = 1;
             $data['slip_verified_at'] = date('Y-m-d H:i:s');
             $data['slip_verified_by'] = (int) ($this->session->userdata('admin_id') ?: 0);

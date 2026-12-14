@@ -23,8 +23,3 @@ ALTER TABLE users
   ADD COLUMN IF NOT EXISTS last_otp_step BIGINT NULL AFTER mfa_enabled,
   ADD COLUMN IF NOT EXISTS mfa_enroll_token_hash CHAR(64) NULL AFTER last_otp_step,
   ADD COLUMN IF NOT EXISTS mfa_enroll_expires_at DATETIME NULL AFTER mfa_enroll_token_hash;
-
--- Run against db_karyawan_qr:
--- ALTER TABLE karyawan
---   ADD COLUMN IF NOT EXISTS pin_hmac CHAR(64) NULL AFTER pin_sha256,
---   ADD KEY idx_karyawan_pin_hmac (pin_hmac);

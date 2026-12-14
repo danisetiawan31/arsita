@@ -14,7 +14,10 @@ CREATE TABLE IF NOT EXISTS pin_reset_attempts (
 USE db_karyawan_qr;
 
 ALTER TABLE karyawan
-  ADD COLUMN IF NOT EXISTS slip_verified TINYINT(1) NOT NULL DEFAULT 0 AFTER status_pegawai,
+  ADD COLUMN IF NOT EXISTS slip_verified TINYINT(1) NOT NULL DEFAULT 1 AFTER status_pegawai,
   ADD COLUMN IF NOT EXISTS slip_verified_at DATETIME NULL AFTER slip_verified,
   ADD COLUMN IF NOT EXISTS slip_verified_by INT NULL AFTER slip_verified_at;
+
+ALTER TABLE karyawan
+  ALTER COLUMN slip_verified SET DEFAULT 0;
 

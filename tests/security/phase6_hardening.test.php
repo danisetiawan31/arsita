@@ -83,7 +83,9 @@ p6_check(strpos($ngLan, 'Strict-Transport-Security') !== false,
 // 5. Least-privilege DB SQL
 $sqlSrc = file_get_contents(FCPATH . 'database/phase6_db_least_privilege.sql');
 p6_check(strpos($sqlSrc, 'GRANT SELECT ON `db_simrs`.*') !== false
-    && strpos($sqlSrc, 'REVOKE ALL PRIVILEGES ON `db_simrs`.*') !== false,
-    'Least-privilege SQL enforces read-only access on db_simrs');
+    && strpos($sqlSrc, 'GRANT UPDATE (`SIP`) ON `db_simrs`.`m_pegawai`') !== false
+    && strpos($sqlSrc, 'GRANT UPDATE ON `db_simrs`.*') === false
+    && strpos($sqlSrc, 'REVOKE ALL PRIVILEGES ON `db_simrs`.*') === false,
+    'Least-privilege SQL grants read access on db_simrs plus column-scoped UPDATE(SIP) on m_pegawai without failing pre-create REVOKE');
 
 echo "OK: {$p6_assertions} Phase 6 assertions passed.\n";

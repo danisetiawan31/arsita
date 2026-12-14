@@ -438,6 +438,42 @@ r2_assert(($attOut['status'] ?? false) === true && ($attDb->lastUpdate['nip'] ??
 r2_assert(array_key_exists('slip_verified', (array) $attDb->lastUpdate) && (int) $attDb->lastUpdate['slip_verified'] === 0,
     'F8: changing nip resets slip_verified=0 until admin re-verifies');
 
+// M3 TESTS: Master_Karyawan::edit must NOT set slip_verified=1 unless nip or status_pegawai changes in that save
+require_once APPPATH . 'controllers/admin/Master_Karyawan.php';
+$mkDbSiap = new R2F8SiapDb();
+$mkDbSiap->row = [
+    'karyawanid' => 9, 'nip' => 'TARGET_UNASSIGNED_NIP', 'nama' => 'Budi', 'nama_asli' => 'Budi',
+    'status_pegawai' => 'BLU', 'tipe_pegawai_id' => 3, 'st_aktif' => 1, 'slip_verified' => 0,
+];
+$mkCtrl = (new ReflectionClass('Master_Karyawan'))->newInstanceWithoutConstructor();
+$mkCtrl->session = new R2F6Session();
+$mkCtrl->session->set_userdata('admin_id', 77);
+$mkCtrl->input = new R2F6Input();
+$mkSiapProp = new ReflectionProperty('Master_Karyawan', 'db_siap'); $mkSiapProp->setAccessible(true); $mkSiapProp->setValue($mkCtrl, $mkDbSiap);
+$mkModelState = (object) ['row' => (object) $mkDbSiap->row, 'lastUpdate' => null];
+$mkCtrl->Karyawan_model = new class($mkModelState) {
+    private $st;
+    public function __construct($st) { $this->st = $st; }
+    public function get_by_id($id) { return $this->st->row; }
+    public function normalisasi_tipe_pegawai($v) { return $v; }
+    public function tipe_pegawai_exists($id) { return true; }
+    public function update($id, $data) { $this->st->lastUpdate = $data; return true; }
+};
+
+// Admin edits unrelated field ('nama') while employee is slip_verified=0 -> MUST NOT set slip_verified=1!
+$mkCtrl->input->postMap = ['nama' => 'Budi Santoso', 'nip' => 'TARGET_UNASSIGNED_NIP', 'status_pegawai' => 'BLU', 'st_aktif' => '1'];
+try { $mkCtrl->edit(9); } catch (RuntimeException $e) {}
+r2_assert(is_array($mkModelState->lastUpdate) && !array_key_exists('slip_verified', $mkModelState->lastUpdate),
+    'M3: Master_Karyawan::edit leaves slip_verified untouched when only unrelated fields change');
+
+// Admin edits nip (or status_pegawai) -> sets slip_verified=1
+$mkModelState->lastUpdate = null;
+$mkCtrl->input->postMap = ['nama' => 'Budi Santoso', 'nip' => '199988887777666655', 'status_pegawai' => 'BLU', 'st_aktif' => '1'];
+try { $mkCtrl->edit(9); } catch (RuntimeException $e) {}
+r2_assert(is_array($mkModelState->lastUpdate) && (int) ($mkModelState->lastUpdate['slip_verified'] ?? 0) === 1
+    && (int) ($mkModelState->lastUpdate['slip_verified_by'] ?? 0) === 77,
+    'M3: Master_Karyawan::edit sets slip_verified=1 when admin changes nip or status_pegawai');
+
 // =========================================================
 // F9 TESTS: Users_model::update_user clears users.token on role or password change, keeps on name/username edit
 // =========================================================

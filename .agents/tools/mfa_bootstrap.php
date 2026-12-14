@@ -38,7 +38,7 @@ class ArsitaMfaBootstrap
     {
         $colCheck = $conn->query("SHOW COLUMNS FROM users LIKE 'mfa_enroll_token_hash'");
         if (!$colCheck || $colCheck->num_rows === 0) {
-            throw new RuntimeException('Missing mfa_enroll_token_hash column on users table. Apply database/phase3_auth_security.sql first.');
+            throw new RuntimeException('Missing mfa_enroll_token_hash column on users table. Apply database/phase3_auth_security_absen.sql first.');
         }
 
         $stmt = $conn->prepare('SELECT id, username, role, mfa_enabled FROM users WHERE username = ? LIMIT 1');
