@@ -8,7 +8,7 @@ class Upload_slipgaji_pns extends CI_Controller
     public function __construct()
     {
         parent::__construct();
-        $allowUser = ['generate_url', 'pdf_pns'];
+        $allowUser = ['pdf_slip'];
         if (
             !in_array($this->router->fetch_method(), $allowUser)
             && !$this->session->userdata('login')
@@ -26,6 +26,7 @@ class Upload_slipgaji_pns extends CI_Controller
         
 
         $this->load->library('pagination');
+        $this->load->library('Slip_signature');
         $this->load->model('Upload_slipgaji_pns_model', 'um');
         $this->db_siap = $this->load->database('siap', TRUE);
     }
@@ -118,6 +119,38 @@ class Upload_slipgaji_pns extends CI_Controller
         echo json_encode($output);
     }
 
+    var $column_order_detail  = array(
+        null,
+        'karyawan.nama_asli',
+        'payroll_pns.jabatan',
+        'payroll_pns.nip',
+        'payroll_pns.pendidikan',
+        'payroll_pns.tgl_perhitungan',
+        'payroll_pns.tahun',
+        'payroll_pns.bulan',
+        'payroll_pns.golongan',
+        'payroll_pns.grade',
+        'payroll_pns.gaji_pokok',
+        'payroll_pns.tunjangan_istri_suami',
+        'payroll_pns.tunjangan_anak',
+        'payroll_pns.tunjangan_umum',
+        'payroll_pns.tunjangan_fungsional',
+        'payroll_pns.tunjangan_kompetensi',
+        'payroll_pns.pembulatan',
+        'payroll_pns.tunjangan_beras',
+        'payroll_pns.tunj_pajak_penghasilan',
+        'payroll_pns.uang_makan',
+        'payroll_pns.remunerasi',
+        'payroll_pns.pajak_remunerasi',
+        'payroll_pns.sewa_lahan',
+        'payroll_pns.p_umakan',
+        'payroll_pns.bpjs',
+        'payroll_pns.bpjs_kel',
+        'payroll_pns.srd',
+        'payroll_pns.p_peng',
+        'payroll_pns.iuran',
+        null
+    );
     var $column_search_detail = array('payroll_pns.nip', 'karyawan.nama', 'karyawan.jabatan', 'payroll_pns.golongan', 'payroll_pns.grade');
     var $order_detail         = array('payroll_pns.id' => 'DESC');
 
@@ -136,14 +169,16 @@ class Upload_slipgaji_pns extends CI_Controller
         }
 
         // Pencarian Field
+        $searchInput = $this->input->post('search');
+        $searchValue = is_array($searchInput) && isset($searchInput['value']) && is_string($searchInput['value']) ? $searchInput['value'] : '';
         $i = 0;
         foreach ($this->column_search_detail as $item) {
-            if ($this->input->post('search')['value']) {
+            if ($searchValue !== '') {
                 if ($i === 0) {
                     $this->db_siap->group_start();
-                    $this->db_siap->like($item, $this->input->post('search')['value']);
+                    $this->db_siap->like($item, $searchValue);
                 } else {
-                    $this->db_siap->or_like($item, $this->input->post('search')['value']);
+                    $this->db_siap->or_like($item, $searchValue);
                 }
 
                 if (count($this->column_search_detail) - 1 == $i) {
@@ -153,10 +188,20 @@ class Upload_slipgaji_pns extends CI_Controller
             $i++;
         }
 
-        // Sorting
-        if ($this->input->post('order')) {
-            $this->db_siap->order_by($this->input->post('order')['0']['column'], $this->input->post('order')['0']['dir']);
-        } else if (isset($this->order_detail)) {
+        // Sorting: strictly allowlist DataTables column index against $column_order_detail
+        $orderPost = $this->input->post('order');
+        $appliedSort = false;
+        if (is_array($orderPost) && isset($orderPost[0]['column']) && (is_int($orderPost[0]['column']) || (is_string($orderPost[0]['column']) && ctype_digit($orderPost[0]['column'])))) {
+            $colIdx = (int) $orderPost[0]['column'];
+            $colName = $this->column_order_detail[$colIdx] ?? null;
+            if ($colName !== null) {
+                $dirRaw = strtolower(trim((string) ($orderPost[0]['dir'] ?? '')));
+                $dir = $dirRaw === 'desc' ? 'DESC' : 'ASC';
+                $this->db_siap->order_by($colName, $dir);
+                $appliedSort = true;
+            }
+        }
+        if (!$appliedSort && isset($this->order_detail)) {
             $order = $this->order_detail;
             $this->db_siap->order_by(key($order), $order[key($order)]);
         }
@@ -209,23 +254,15 @@ class Upload_slipgaji_pns extends CI_Controller
 
         $exp = time() + 300;
 
-        $payload = $nip.'|'.$periode.'|'.$exp;
+        $sig = Slip_signature::sign('pns', $nip, $periode, $exp);
+        if ($sig === null) {
+            echo json_encode([
+                'status'  => false,
+                'message' => 'Konfigurasi secret slip belum siap'
+            ]);
+            return;
+        }
 
-        $sig = hash_hmac(
-            'sha256',
-            $payload,
-            SLIP_SECRET_KEY
-        );
-
-        // $url = site_url(
-        //     'admin/slipgaji/pdf?' .
-        //     http_build_query([
-        //         'nip'     => $nip,
-        //         'periode' => $periode,
-        //         'exp'     => $exp,
-        //         'sig'     => $sig
-        //     ])
-        // );
         $url = site_url(
     'admin/upload_slipgaji_pns/pdf_slip?' .
     http_build_query([
@@ -258,7 +295,7 @@ class Upload_slipgaji_pns extends CI_Controller
 
         $options = new \Dompdf\Options();
 
-        $options->set('isRemoteEnabled', true);
+        $options->set('isRemoteEnabled', false);
         $options->set('isHtml5ParserEnabled', true);
         $options->set('defaultFont', 'DejaVu Sans');
 
@@ -301,23 +338,12 @@ class Upload_slipgaji_pns extends CI_Controller
             show_error('Parameter tidak lengkap.', 400);
         }
 
-        // Cek expired
-        if (time() > (int)$exp) {
-            show_error('Link sudah kadaluarsa.', 403);
+        // Cek expired & signature
+        if (!Slip_signature::verify('pns', $nip, $periode, $exp, $sig)) {
+            log_message('info', sprintf('Rejected pdf_slip type=pns periode=%s ip=%s', preg_replace('/[^0-9-]/', '', $periode), $this->input->ip_address()));
+            show_error('Signature tidak valid atau kadaluarsa.', 403);
         }
-
-        // Validasi signature
-        $payload = $nip . '|' . $periode . '|' . $exp;
-
-        $expected = hash_hmac(
-            'sha256',
-            $payload,
-            'RSUP_DRSITANALA_SECRET_2026'
-        );
-
-        if (!hash_equals($expected, $sig)) {
-            show_error('Signature tidak valid.', 403);
-        }
+        log_message('info', sprintf('pdf_slip download type=pns nip=%s periode=%s ip=%s', preg_replace('/[^A-Za-z0-9._-]/', '', $nip), $periode, $this->input->ip_address()));
 
         // Ambil data
         $data['slip'] = $this->um->get_slip_periode_nip($nip, $periode);
@@ -330,7 +356,7 @@ class Upload_slipgaji_pns extends CI_Controller
 
         $options = new \Dompdf\Options();
         $options->set('isHtml5ParserEnabled', true);
-        $options->set('isRemoteEnabled', true);
+        $options->set('isRemoteEnabled', false);
 
         $dompdf = new \Dompdf\Dompdf($options);
 
@@ -394,8 +420,7 @@ class Upload_slipgaji_pns extends CI_Controller
     
     public function upload()
     {
-        require_once APPPATH . 'third_party/PHPExcel/PHPExcel.php';
-        require_once APPPATH . 'third_party/PHPExcel/PHPExcel/IOFactory.php';
+        require_once APPPATH . 'third_party/PhpSpreadsheet/autoload.php';
 
         $config['upload_path']   = './uploads/slipgaji/';
         $config['allowed_types'] = 'xls|xlsx';
@@ -404,7 +429,10 @@ class Upload_slipgaji_pns extends CI_Controller
         $this->load->library('upload', $config);
 
         if (!$this->upload->do_upload('file_excel')) {
-            die($this->upload->display_errors());
+            log_message('error', 'Upload_slipgaji_pns upload error: ' . strip_tags((string) $this->upload->display_errors('', '')));
+            $this->session->set_flashdata('error', 'Gagal upload file Excel. Pastikan format .xls/.xlsx sesuai.');
+            redirect('admin/upload_slipgaji_pns');
+            return;
         }
 
         $upload = $this->upload->data();
@@ -414,7 +442,7 @@ class Upload_slipgaji_pns extends CI_Controller
 
         try {
 
-            $reader = PHPExcel_IOFactory::createReaderForFile($file);
+            $reader = \PhpOffice\PhpSpreadsheet\IOFactory::createReaderForFile($file);
             $reader->setReadDataOnly(true);
 
             $objPHPExcel = $reader->load($file);
@@ -556,7 +584,9 @@ class Upload_slipgaji_pns extends CI_Controller
                 unlink($file);
             }
 
-            echo $e->getMessage();
+            log_message('error', 'Upload_slipgaji_pns import error: ' . $e->getMessage());
+            $this->session->set_flashdata('error', 'Gagal memproses file Excel slip gaji PNS.');
+            redirect('admin/upload_slipgaji_pns');
         }
     }
     
@@ -583,6 +613,11 @@ class Upload_slipgaji_pns extends CI_Controller
     }
     public function delete($id)
     {
+        if (strtoupper((string) $this->input->method(true)) !== 'POST') {
+            show_error('Method Not Allowed', 405);
+            return;
+        }
+
         $this->um->delete($id);
 
         $this->session->set_flashdata(

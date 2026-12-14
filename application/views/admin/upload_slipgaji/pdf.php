@@ -227,13 +227,13 @@ PERIODE :
 <tr>
 <td width="120">Nama</td>
 <td width="10">:</td>
-<td><?= $slip->nama_asli ?></td>
+<td><?= htmlspecialchars((string) ($slip->nama_asli ?? ''), ENT_QUOTES, 'UTF-8') ?></td>
 </tr>
 
 <tr>
 <td>Jabatan</td>
 <td>:</td>
-<td><?= $slip->jabatan ?></td>
+<td><?= htmlspecialchars((string) ($slip->jabatan ?? ''), ENT_QUOTES, 'UTF-8') ?></td>
 </tr>
 </table>
 
@@ -353,7 +353,7 @@ PENERIMAAN BERSIH (Total (A) - Total (B)) :
 $html = ob_get_clean();
 
 $options = new Options();
-$options->set('isRemoteEnabled', true);
+$options->set('isRemoteEnabled', false);
 $options->set('isHtml5ParserEnabled', true);
 $options->set('defaultFont', 'DejaVu Sans');
 

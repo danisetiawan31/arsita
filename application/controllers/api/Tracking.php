@@ -8,6 +8,7 @@ class Tracking extends CI_Controller
 
         // 🔥 WAJIB (penyebab 500 paling sering)
         $this->load->library('jwt_lib');
+        $this->load->library('Employee_auth');
 
         // optional tapi bagus
         $this->load->database();
@@ -16,10 +17,6 @@ class Tracking extends CI_Controller
     public function save()
     {
         header('Content-Type: application/json');
-
-        // 🔥 DEBUG MODE (hapus nanti kalau sudah aman)
-        ini_set('display_errors', 1);
-        error_reporting(E_ALL);
 
         try {
 
@@ -30,39 +27,14 @@ class Tracking extends CI_Controller
             }
 
             /* ================= AUTH ================= */
-            $auth = $this->input->get_request_header('Authorization');
-
-            if (!$auth) {
-                echo json_encode(['status' => false, 'message' => 'Missing auth']);
+            $authRes = $this->employee_auth->authenticate($this);
+            if (empty($authRes['ok'])) {
+                http_response_code((int) ($authRes['http'] ?? 401));
+                echo json_encode(['status' => false, 'message' => $authRes['message'] ?? 'Invalid auth']);
                 return;
             }
-
-            $jwt = preg_replace('/^Bearer\s+/', '', $auth);
-
-            $user_payload = $this->jwt_lib->decode($jwt);
-
-            if (!$user_payload || empty($user_payload['karyawan_id'])) {
-                echo json_encode(['status' => false, 'message' => 'Invalid auth']);
-                return;
-            }
-
-            $user_id = $user_payload['karyawan_id'];
-            $device_id_token = $user_payload['device_id'] ?? null;
-
-            /* ================= DEVICE CHECK ================= */
-            $device = $this->db
-                ->get_where('user_devices', ['karyawan_id' => $user_id])
-                ->row();
-
-            if (!$device) {
-                echo json_encode(['status' => false, 'message' => 'Device tidak ditemukan']);
-                return;
-            }
-
-            if (!$device_id_token || $device->device_id !== $device_id_token) {
-                echo json_encode(['status' => false, 'message' => 'Device tidak sah']);
-                return;
-            }
+            $user_id = (int) $authRes['user']['karyawan_id'];
+            $device_id_token = $authRes['user']['device_id'];
 
             /* ================= GPS ================= */
             $lat = $json['lat'] ?? null;
@@ -111,11 +83,11 @@ class Tracking extends CI_Controller
 
             echo json_encode(['status' => true]);
         } catch (Throwable $e) {
-
-            // 🔥 ini yang bikin kamu tau error asli (penyelamat hidup)
+            log_message('error', 'Tracking::save error: ' . $e->getMessage());
+            $this->output->set_status_header(500);
             echo json_encode([
-                'status' => false,
-                'error' => $e->getMessage()
+                'status'  => false,
+                'message' => 'Terjadi kesalahan pada server'
             ]);
         }
     }
@@ -127,52 +99,40 @@ class Tracking extends CI_Controller
         try {
 
             $json = json_decode(file_get_contents("php://input"), true);
-            if (!$json || empty($json['data'])) {
+            if (!$json || empty($json['data']) || !is_array($json['data'])) {
+                $this->output->set_status_header(400);
                 echo json_encode(['status' => false, 'message' => 'No data']);
                 return;
             }
 
+            if (count($json['data']) > 100) {
+                $this->output->set_status_header(400);
+                echo json_encode(['status' => false, 'message' => 'Jumlah data batch melebihi batas maksimal (100)']);
+                return;
+            }
+
             /* ================= AUTH ================= */
-            $auth = $this->input->get_request_header('Authorization');
-            if (!$auth) {
-                echo json_encode(['status' => false, 'message' => 'Missing auth']);
+            $authRes = $this->employee_auth->authenticate($this);
+            if (empty($authRes['ok'])) {
+                http_response_code((int) ($authRes['http'] ?? 401));
+                echo json_encode(['status' => false, 'message' => $authRes['message'] ?? 'Invalid auth']);
                 return;
             }
-
-            $jwt = preg_replace('/^Bearer\s+/', '', $auth);
-            $user_payload = $this->jwt_lib->decode($jwt);
-
-            if (!$user_payload || empty($user_payload['karyawan_id'])) {
-                echo json_encode(['status' => false, 'message' => 'Invalid auth']);
-                return;
-            }
-
-            $user_id = $user_payload['karyawan_id'];
-            $device_id_token = $user_payload['device_id'] ?? null;
-
-            /* ================= DEVICE ================= */
-            $device = $this->db
-                ->get_where('user_devices', ['karyawan_id' => $user_id])
-                ->row();
-
-            if (!$device || $device->device_id !== $device_id_token) {
-                echo json_encode(['status' => false, 'message' => 'Device tidak sah']);
-                return;
-            }
+            $user_id = (int) $authRes['user']['karyawan_id'];
 
             /* ================= PREPARE INSERT ================= */
             $insert_data = [];
 
             foreach ($json['data'] as $row) {
 
-                if (!isset($row['lat'], $row['lng'])) continue;
+                if (!is_array($row) || !isset($row['lat'], $row['lng']) || !is_numeric($row['lat']) || !is_numeric($row['lng'])) continue;
 
                 $insert_data[] = [
                     'karyawan_id' => $user_id,
                     'lat'         => $row['lat'],
                     'lng'         => $row['lng'],
-                    'accuracy'    => $row['accuracy'] ?? 999,
-                    'created_at'  => date('Y-m-d H:i:s', $row['timestamp'] ?? time())
+                    'accuracy'    => isset($row['accuracy']) && is_numeric($row['accuracy']) ? $row['accuracy'] : 999,
+                    'created_at'  => date('Y-m-d H:i:s', isset($row['timestamp']) && is_numeric($row['timestamp']) ? (int) $row['timestamp'] : time())
                 ];
             }
 
@@ -188,19 +148,49 @@ class Tracking extends CI_Controller
                 'inserted' => count($insert_data)
             ]);
         } catch (Throwable $e) {
+            log_message('error', 'Tracking::save_batch error: ' . $e->getMessage());
+            $this->output->set_status_header(500);
             echo json_encode([
-                'status' => false,
-                'error' => $e->getMessage()
+                'status'  => false,
+                'message' => 'Terjadi kesalahan pada server'
             ]);
         }
     }
 
-    public function history($user_id)
+    public function history($user_id = null)
     {
+        header('Content-Type: application/json');
+
+        if (!$this->session->userdata('login') || !$this->session->userdata('admin_login')) {
+            $this->output->set_status_header(401);
+            echo json_encode([
+                'status'  => false,
+                'message' => 'Unauthorized'
+            ]);
+            return;
+        }
+
+        if ($user_id === null || !ctype_digit((string) $user_id) || (int) $user_id <= 0) {
+            $this->output->set_status_header(400);
+            echo json_encode([
+                'status'  => false,
+                'message' => 'User tidak valid'
+            ]);
+            return;
+        }
+
         $date = $this->input->get('date') ?? date('Y-m-d');
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $date)) {
+            $this->output->set_status_header(400);
+            echo json_encode([
+                'status'  => false,
+                'message' => 'Format tanggal tidak valid'
+            ]);
+            return;
+        }
 
         $data = $this->db
-            ->where('karyawan_id', $user_id)
+            ->where('karyawan_id', (int) $user_id)
             ->where('DATE(created_at)', $date)
             ->order_by('created_at', 'ASC')
             ->get('tracking_logs')

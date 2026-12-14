@@ -107,13 +107,57 @@ class Users extends CI_Controller
             'created_at' => date('Y-m-d H:i:s')
         );
 
+        $rawEnrollToken = null;
+        if ($this->um->has_mfa_enroll_columns()) {
+            $rawEnrollToken = strtoupper(bin2hex(random_bytes(8)));
+            $data['mfa_enroll_token_hash'] = hash('sha256', $rawEnrollToken);
+            $data['mfa_enroll_expires_at'] = date('Y-m-d H:i:s', time() + 86400);
+        }
+
         $this->um->add_user($data);
+
+        if ($rawEnrollToken !== null) {
+            $this->session->set_flashdata('mfa_enroll_notice', [
+                'username' => (string) $data['username'],
+                'token'    => $rawEnrollToken,
+            ]);
+        }
 
         $this->session->set_flashdata(
             'success',
             'Data user berhasil ditambahkan.'
         );
 
+        redirect('admin/users');
+    }
+
+    // Terbitkan kode aktivasi MFA baru untuk user tertentu
+    public function issue_mfa($id)
+    {
+        if (strtoupper((string) $this->input->method(true)) !== 'POST') {
+            show_error('Method Not Allowed', 405);
+            return;
+        }
+
+        $user = $this->um->get_user((int) $id);
+        if (!$user) {
+            $this->session->set_flashdata('error', 'User tidak ditemukan.');
+            redirect('admin/users');
+            return;
+        }
+
+        $token = $this->um->issue_mfa_enrollment((int) $id, true);
+        if ($token === null) {
+            $this->session->set_flashdata('error', 'Kolom aktivasi MFA belum tersedia.');
+            redirect('admin/users');
+            return;
+        }
+
+        $this->session->set_flashdata('mfa_enroll_notice', [
+            'username' => (string) $user['username'],
+            'token'    => $token,
+        ]);
+        $this->session->set_flashdata('success', 'Kode aktivasi MFA baru telah diterbitkan (berlaku 24 jam).');
         redirect('admin/users');
     }
 
@@ -143,6 +187,11 @@ class Users extends CI_Controller
     // Hapus user
     public function delete($id)
     {
+        if (strtoupper((string) $this->input->method(true)) !== 'POST') {
+            show_error('Method Not Allowed', 405);
+            return;
+        }
+
         $this->um->delete_user($id);
 
         $this->session->set_flashdata(

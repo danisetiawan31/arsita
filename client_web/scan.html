@@ -6,13 +6,13 @@
     <script src="js/platform-gate.js"></script>
     <title>Scan QR & Riwayat Presensi ARSITA</title>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" integrity="sha384-/o6I2CkkWC//PSjvWC/eYN7l3xM3tJm8ZzVkCOfp//W05QcE3mlGskpoHB6XqI+B" crossorigin="anonymous">
     <link rel="icon" href="../../absen_qr/assets/image/favicon.ico" type="image/x-icon">
     <link rel="shortcut icon" href="../../absen_qr/assets/image/favicon.ico" type="image/x-icon">
     <link rel="stylesheet" href="css/style.css">
     <link rel="stylesheet" href="vendor/select2/select2.min.css?v=4.1.0-rc.0">
     <link rel="stylesheet" href="css/account.css?v=20261022_account_css_repaired_1">
-    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <script src="../assets/vendor/sweetalert2/sweetalert2.all.min.js"></script>
 
     <script type="module">
         import QrScanner from './js/qr-scanner.min.js';
@@ -8703,6 +8703,11 @@
             </h3>
 
             <div class="form-group">
+                <label>PIN Lama</label>
+                <input type="password" id="oldPIN" inputmode="numeric" placeholder="Masukkan PIN saat ini">
+            </div>
+
+            <div class="form-group">
                 <label>PIN Baru</label>
                 <input type="password" id="newPIN" inputmode="numeric" placeholder="6 digit angka">
             </div>
@@ -8783,7 +8788,7 @@
         //     }
         // })();
     </script>
-    <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+    <script src="../assets/vendor/jquery/jquery-3.7.1.min.js"></script>
     <script src="js/app.js?v=20261015_2"></script>
 
     <script>
@@ -9153,55 +9158,20 @@
             return "theme-national";
         }
 
-        async function arsitaFetchHolidayPrimary(month, year) {
-            const url =
-                "https://app.opica.id/api-libur/api?year=" +
-                encodeURIComponent(year) +
-                "&month=" +
-                encodeURIComponent(month);
-
-            const response = await fetch(url, {
+        async function arsitaLoadLocalHolidays(month, year) {
+            const response = await fetch("data/holidays-id.json", {
                 method: "GET",
                 headers: { "Accept": "application/json" }
             });
 
             if (!response.ok) {
-                throw new Error("Holiday API primary HTTP " + response.status);
+                throw new Error("Holiday local data HTTP " + response.status);
             }
 
             const json = await response.json();
             const rows = Array.isArray(json)
                 ? json
-                : (Array.isArray(json.data) ? json.data : []);
-
-            return arsitaSortHolidayRows(rows);
-        }
-
-        async function arsitaFetchHolidayFallback(month, year) {
-            const url =
-                "https://api.kemendesa.link/libur-nasional/api/holidays/" +
-                encodeURIComponent(year) +
-                ".json";
-
-            const response = await fetch(url, {
-                method: "GET",
-                headers: { "Accept": "application/json" }
-            });
-
-            if (!response.ok) {
-                throw new Error("Holiday API fallback HTTP " + response.status);
-            }
-
-            const json = await response.json();
-            let rows = [];
-
-            if (Array.isArray(json)) {
-                rows = json;
-            } else if (Array.isArray(json.data)) {
-                rows = json.data;
-            } else if (Array.isArray(json.holidays)) {
-                rows = json.holidays;
-            }
+                : (Array.isArray(json.holidays) ? json.holidays : (Array.isArray(json.data) ? json.data : []));
 
             const prefix =
                 String(year) + "-" +
@@ -9209,6 +9179,14 @@
 
             return arsitaSortHolidayRows(rows)
                 .filter(item => item.date.startsWith(prefix));
+        }
+
+        async function arsitaFetchHolidayPrimary(month, year) {
+            return arsitaLoadLocalHolidays(month, year);
+        }
+
+        async function arsitaFetchHolidayFallback(month, year) {
+            return arsitaLoadLocalHolidays(month, year);
         }
 
         function arsitaHolidayCacheKey(month, year) {
@@ -10761,15 +10739,17 @@
 
     <script>
         document.getElementById("submitResetPIN").addEventListener("click", async (e) => {
+            const oldPinEl = document.getElementById("oldPIN");
+            const old_pin = oldPinEl ? oldPinEl.value.trim() : "";
             const pin = document.getElementById("newPIN").value.trim();
             const confirm = document.getElementById("confirmPIN").value.trim();
 
             // ===== VALIDASI FRONTEND =====
-            if (!pin || !confirm) {
+            if (!old_pin || !pin || !confirm) {
                 Swal.fire({
                     icon: "warning",
                     title: "Oops",
-                    text: "PIN wajib diisi"
+                    text: "PIN lama, PIN baru, dan konfirmasi wajib diisi"
                 });
                 return;
             }
@@ -10824,9 +10804,14 @@
                             "Content-Type": "application/json",
                             "Authorization": "Bearer " + token
                         },
-                        body: JSON.stringify({ pin })
+                        body: JSON.stringify({ old_pin, pin })
                     }
                 );
+
+                if (response.status === 401) {
+                    if (typeof logout === "function") logout();
+                    return;
+                }
 
                 const result = await response.json();
 
@@ -10983,6 +10968,11 @@
                     }
                 );
 
+                if (response.status === 401) {
+                    if (typeof logout === "function") logout();
+                    return;
+                }
+
                 const rawResponse = await response.text();
                 let result = null;
 
@@ -11026,6 +11016,10 @@
                         }
                     );
 
+                    if (historyResponse.status === 401) {
+                        if (typeof logout === "function") logout();
+                        return;
+                    }
                     const historyJson = await historyResponse.json();
                     const historyRows = historyJson && Array.isArray(historyJson.data)
                         ? historyJson.data
@@ -11148,6 +11142,11 @@
                     headers: { "Authorization": "Bearer " + token }
                 }
             );
+
+            if (res.status === 401) {
+                if (typeof logout === "function") logout();
+                return;
+            }
 
             const json = await res.json();
             const tbody = document.getElementById("cutiHistoryBody");
@@ -11312,6 +11311,11 @@
                         body: JSON.stringify({ id: selectedCutiId })
                     }
                 );
+
+                if (res.status === 401) {
+                    if (typeof logout === "function") logout();
+                    return;
+                }
 
                 const json = await res.json();
 
@@ -12492,12 +12496,56 @@
             btnCloseSlipPreviewTop.onclick = arsitaCloseSlipPreview;
         }
 
-        if (btnDownloadSlipPreview) {
-            btnDownloadSlipPreview.onclick = function () {
-                if (!arsitaSlipPreviewUrl) return;
+        let arsitaSlipPreviewPeriode = "";
 
-                // Tetap pakai cara download lama agar kompatibel WebView.
-                window.location.href = arsitaSlipPreviewUrl;
+        async function arsitaRequestSlipTicket(periode) {
+            const token = typeof getToken === "function" ? getToken() : localStorage.getItem("jwt");
+            if (!token) {
+                if (typeof logout === "function") logout();
+                throw new Error("Sesi login telah berakhir.");
+            }
+            const apiRoot = typeof API_BASE !== "undefined" ? API_BASE : BASE_URL;
+            const res = await fetch(apiRoot + "payroll/slip_ticket", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    "Authorization": "Bearer " + token
+                },
+                body: JSON.stringify({ periode: periode })
+            });
+            if (res.status === 401) {
+                if (typeof logout === "function") logout();
+                throw new Error("Sesi login telah berakhir.");
+            }
+            let data = null;
+            try {
+                data = await res.json();
+            } catch (e) {
+                data = null;
+            }
+            if (!res.ok || !data || !data.status || !data.url) {
+                throw new Error((data && data.message) ? data.message : "Gagal mengambil tiket slip gaji.");
+            }
+            return data.url;
+        }
+
+        if (btnDownloadSlipPreview) {
+            btnDownloadSlipPreview.onclick = async function () {
+                try {
+                    const targetUrl = arsitaSlipPreviewPeriode
+                        ? await arsitaRequestSlipTicket(arsitaSlipPreviewPeriode)
+                        : arsitaSlipPreviewUrl;
+                    if (!targetUrl) return;
+
+                    // Tetap pakai cara download lama agar kompatibel WebView.
+                    window.location.href = targetUrl;
+                } catch (err) {
+                    Swal.fire({
+                        icon: "error",
+                        title: "Gagal Mengunduh Slip",
+                        text: err && err.message ? err.message : "Silakan coba lagi."
+                    });
+                }
             };
         }
 
@@ -12531,22 +12579,8 @@
         }
 
 
-        document.getElementById("submitSlipgaji").onclick = function (e) {
+        document.getElementById("submitSlipgaji").onclick = async function (e) {
             e.preventDefault();
-
-            let nip = document.getElementById("nipkar")?.value.trim();
-            let jenispeg = document.getElementById("jenispeg")?.value.trim();
-
-            if (!nip || nip === "-") {
-                nip = typeof arsitaGetNipPegawai === "function"
-                    ? arsitaGetNipPegawai()
-                    : "";
-            }
-
-            if (!jenispeg || jenispeg === "-") {
-                alert("maaf data belum tersedia");
-                return false;
-            }
 
             const bulan = document.getElementById("slipBulan").value;
             const tahun = document.getElementById("slipTahun").value;
@@ -12560,33 +12594,19 @@
                 return;
             }
 
-            if (!nip) {
-                Swal.fire({
-                    icon: "warning",
-                    title: "NIP Tidak Ditemukan"
-                });
-                return;
-            }
-
             const periode = tahun + "-" + bulan;
+            arsitaSlipPreviewPeriode = periode;
 
-            // 👇 INI ADALAH KODE BARU PENGGANTI FORM POST 👇
-            let urlDownload = "";
-
-            if (jenispeg == "PPPK" || jenispeg == "PNS") {
-                urlDownload = "https://rsup-drsitanala.net/absen_qr/client_web/api/download-slip-pns/index.php?nip=" + nip + "&periode=" + periode;
-            } else if (jenispeg == "BLU") {
-                urlDownload = "https://rsup-drsitanala.net/absen_qr/client_web/api/download-slip/index.php?nip=" + nip + "&periode=" + periode;
-            } else if (jenispeg == "THL") {
-                urlDownload = "https://rsup-drsitanala.net/absen_qr/client_web/api/download-slip-thl/index.php?nip=" + nip + "&periode=" + periode;
-            } else {
-                urlDownload = "";
+            try {
+                const urlDownload = await arsitaRequestSlipTicket(periode);
+                arsitaOpenSlipPreview(urlDownload, periode);
+            } catch (err) {
+                Swal.fire({
+                    icon: "error",
+                    title: "Slip Gaji Tidak Tersedia",
+                    text: err && err.message ? err.message : "Gagal memproses slip gaji."
+                });
             }
-
-            // Tampilkan slip di modal preview.
-            // URL download dan logika jenis pegawai tetap sama.
-            arsitaOpenSlipPreview(urlDownload, periode);
-            // 👆 BATAS KODE BARU 👆
         };
 
 

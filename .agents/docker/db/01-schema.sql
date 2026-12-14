@@ -181,7 +181,8 @@ CREATE TABLE users (
   role ENUM('admin','user','approver_simrs') NULL,
   token TEXT NULL,
   mfa_secret VARCHAR(64) NULL,
-  mfa_enabled TINYINT NOT NULL DEFAULT 0
+  mfa_enabled TINYINT NOT NULL DEFAULT 0,
+  created_at DATETIME NULL
 );
 
 CREATE TABLE tipe_pegawai (

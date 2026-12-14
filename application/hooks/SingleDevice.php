@@ -14,7 +14,8 @@ class SingleDevice {
             $method = strtolower($CI->router->fetch_method());
             if (in_array($controller, array('auth', 'auth_karyawan', 'attendance',
                 'simrs_access', 'simrs_doctor_login'), true)
-                || ($controller === 'tracking' && in_array($method, array('save', 'save_batch'), true))) return;
+                || ($controller === 'tracking' && in_array($method, array('save', 'save_batch'), true))
+                || ($controller === 'payroll' && $method === 'slip_ticket')) return;
         }
 
         $isAdmin = $CI->session->userdata('admin_login');

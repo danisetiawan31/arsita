@@ -9,6 +9,7 @@ class Simrs_access extends CI_Controller
         date_default_timezone_set('Asia/Jakarta');
         $this->load->config('simrs_access');
         $this->load->library('Jwt_lib');
+        $this->load->library('Employee_auth');
         $this->load->library('Simrs_access_token');
         $this->load->model('Simrs_access_model', 'simrs_access');
         $this->output->set_content_type('application/json', 'utf-8')
@@ -136,6 +137,9 @@ class Simrs_access extends CI_Controller
         $device = $this->simrs_access->device($id);
         if (!$device || !is_string($device['device_id']) || !hash_equals($device['device_id'], $device_id)) {
             throw new UnexpectedValueException('DEVICE_INVALID');
+        }
+        if (isset($this->employee_auth) && !$this->employee_auth->verify_active_and_token($this, $id, $match[1])) {
+            throw new UnexpectedValueException('AUTH_INVALID');
         }
         $ip = $this->input->ip_address();
         if (!is_string($ip) || strlen($ip) > 45 || !filter_var($ip, FILTER_VALIDATE_IP)) $ip = null;

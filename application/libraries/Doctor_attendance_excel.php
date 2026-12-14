@@ -9,12 +9,15 @@ class Doctor_attendance_excel
             !isset($report['rows'], $report['filters']) || !is_array($report['rows']) || !is_array($report['filters'])) {
             throw new InvalidArgumentException('EXCEL_INVALID_REPORT');
         }
-        if (!class_exists('PHPExcel', false)) require_once APPPATH . 'third_party/PHPExcel/Classes/PHPExcel.php';
+        if (!class_exists(\PhpOffice\PhpSpreadsheet\Spreadsheet::class, false)) {
+            require_once APPPATH . 'third_party/PhpSpreadsheet/autoload.php';
+        }
+        require_once APPPATH . 'libraries/Spreadsheet_safe.php';
         $dates = self::dates($mode, $report['filters']);
         $rows = self::rows($report['rows'], $dates);
         $q = isset($report['filters']['q']) ? $report['filters']['q'] : '';
         if (!is_string($q) || preg_match('//u', $q) !== 1) throw new InvalidArgumentException('EXCEL_INVALID_REPORT');
-        $book = new PHPExcel();
+        $book = new \PhpOffice\PhpSpreadsheet\Spreadsheet();
         $book->getProperties()->setCreator('ARSITA - RSUP Dr. Sitanala')->setLastModifiedBy('ARSITA')
             ->setTitle('Rekap Absensi Dokter ' . ($mode === 'harian' ? 'Harian' : 'Bulanan'))
             ->setSubject('Rekap absensi dokter berdasarkan akses SIMRS')
@@ -111,7 +114,7 @@ class Doctor_attendance_excel
         }
         $widths = array_merge(array(7, 35), array_fill(0, count($dates), 8), array(15, 13, 15, 17, 42));
         $this->finish($sheet, $tolerance_column, $line - 1, $widths);
-        $sheet->getStyle('C7:' . $tolerance_column . max(7, $line - 1))->getAlignment()->setHorizontal(PHPExcel_Style_Alignment::HORIZONTAL_CENTER);
+        $sheet->getStyle('C7:' . $tolerance_column . max(7, $line - 1))->getAlignment()->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER);
         $this->note($sheet, $line + 1, $tolerance_column, '✓ hijau = terdapat scan QR. ✓ kuning = bantuan hari ke-1–7 (toleransi). ✓ merah = bantuan mulai hari ke-8 (pelanggaran). P = login biasa; ? = metode belum dapat dipastikan. - = tidak ada akses SIMRS, bukan otomatis tidak hadir.');
         $this->note($sheet, $line + 2, $tolerance_column, 'Total Hari Hadir menghitung satu hari per tanggal, meskipun login berulang. Lihat lembar Jam Masuk & Pulang untuk jam, jumlah login, dan status logout.');
         $this->note($sheet, $line + 3, $tolerance_column, 'Jika ada QR pada tanggal yang sama, tanggal itu hijau dan tidak memakai toleransi. Toleransi dihitung per tanggal berbeda dalam satu bulan; mulai hari ke-8 tetap boleh login dan dicatat sebagai hari pelanggaran.');
@@ -150,13 +153,13 @@ class Doctor_attendance_excel
         $end = max(7, $last_data);
         $sheet->getStyle('A7:' . $last . '7')->applyFromArray(array(
             'font' => array('bold' => true, 'color' => array('rgb' => 'FFFFFF')),
-            'fill' => array('type' => PHPExcel_Style_Fill::FILL_SOLID, 'color' => array('rgb' => '86431E')),
-            'alignment' => array('vertical' => PHPExcel_Style_Alignment::VERTICAL_CENTER, 'wrap' => true)
+            'fill' => array('fillType' => \PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID, 'color' => array('rgb' => '86431E')),
+            'alignment' => array('vertical' => \PhpOffice\PhpSpreadsheet\Style\Alignment::VERTICAL_CENTER, 'wrapText' => true)
         ));
         $sheet->getRowDimension(7)->setRowHeight(32);
         $sheet->getStyle('A7:' . $last . $end)->applyFromArray(array(
-            'borders' => array('allborders' => array('style' => PHPExcel_Style_Border::BORDER_THIN, 'color' => array('rgb' => 'E3D5C9'))),
-            'alignment' => array('vertical' => PHPExcel_Style_Alignment::VERTICAL_CENTER, 'wrap' => true)
+            'borders' => array('allBorders' => array('borderStyle' => \PhpOffice\PhpSpreadsheet\Style\Border::BORDER_THIN, 'color' => array('rgb' => 'E3D5C9'))),
+            'alignment' => array('vertical' => \PhpOffice\PhpSpreadsheet\Style\Alignment::VERTICAL_CENTER, 'wrapText' => true)
         ));
         foreach ($widths as $index => $width) $sheet->getColumnDimension(self::column($index))->setWidth($width);
         for ($row = 8; $row <= $last_data; $row++) $sheet->getRowDimension($row)->setRowHeight(32);
@@ -164,8 +167,8 @@ class Doctor_attendance_excel
         $sheet->setAutoFilter('A7:' . $last . $end);
         $sheet->setSelectedCell('A1');
         $sheet->getSheetView()->setZoomScale(90);
-        $sheet->getPageSetup()->setOrientation(PHPExcel_Worksheet_PageSetup::ORIENTATION_LANDSCAPE)
-            ->setPaperSize(PHPExcel_Worksheet_PageSetup::PAPERSIZE_A4)->setFitToWidth(1)->setFitToHeight(0)
+        $sheet->getPageSetup()->setOrientation(\PhpOffice\PhpSpreadsheet\Worksheet\PageSetup::ORIENTATION_LANDSCAPE)
+            ->setPaperSize(\PhpOffice\PhpSpreadsheet\Worksheet\PageSetup::PAPERSIZE_A4)->setFitToWidth(1)->setFitToHeight(0)
             ->setRowsToRepeatAtTopByStartAndEnd(7, 7);
         $sheet->getPageMargins()->setTop(0.4)->setRight(0.25)->setBottom(0.4)->setLeft(0.25);
         $sheet->getHeaderFooter()->setOddFooter('&LARSITA - Rekap Absensi Dokter&RHalaman &P dari &N');
@@ -283,7 +286,7 @@ class Doctor_attendance_excel
         $colors = array('qr' => array('E5F5EC', '187541'), 'manual_within' => array('FFF3CD', '856404'),
             'manual_over' => array('FCE4E4', 'B42318'), 'password' => array('EDF0F3', '475467'), 'unknown' => array('EDF0F3', '475467'));
         $palette = $colors[$day['attendance_method_status']];
-        $sheet->getStyle($cell)->getFill()->setFillType(PHPExcel_Style_Fill::FILL_SOLID)->getStartColor()->setRGB($palette[0]);
+        $sheet->getStyle($cell)->getFill()->setFillType(\PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID)->getStartColor()->setRGB($palette[0]);
         $sheet->getStyle($cell)->getFont()->getColor()->setRGB($palette[1]);
     }
 
@@ -303,16 +306,16 @@ class Doctor_attendance_excel
 
     private static function text($sheet, $cell, $value)
     {
-        $sheet->setCellValueExplicit($cell, (string) $value, PHPExcel_Cell_DataType::TYPE_STRING);
+        Spreadsheet_safe::text($sheet, $cell, $value);
     }
 
     private static function number($sheet, $cell, $value)
     {
-        $sheet->setCellValueExplicit($cell, self::count_value($value), PHPExcel_Cell_DataType::TYPE_NUMERIC);
+        $sheet->setCellValueExplicit($cell, self::count_value($value), \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_NUMERIC);
     }
 
     private static function column($index)
     {
-        return PHPExcel_Cell::stringFromColumnIndex($index);
+        return \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex((int) $index + 1);
     }
 }

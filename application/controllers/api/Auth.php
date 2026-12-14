@@ -6,23 +6,48 @@ class Auth extends CI_Controller
     public function __construct()
     {
         parent::__construct();
-        header("Access-Control-Allow-Origin:*");
-        header("Access-Control-Allow-Headers: Content-Type,Authorization");
-        header("Access-Control-Allow-Methods: GET,POST,OPTIONS");
-        if ($_SERVER['REQUEST_METHOD'] == "OPTIONS") {
+        $origin = isset($_SERVER['HTTP_ORIGIN']) ? trim((string) $_SERVER['HTTP_ORIGIN']) : '';
+        $allowedOrigins = $this->config->item('cors_allowed_origins');
+        if (!is_array($allowedOrigins)) {
+            $allowedOrigins = [];
+        }
+        $host = isset($_SERVER['HTTP_HOST']) ? (string) $_SERVER['HTTP_HOST'] : '';
+        if ($host !== '') {
+            $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
+            $allowedOrigins[] = $scheme . '://' . $host;
+        }
+        if ($origin !== '' && in_array($origin, $allowedOrigins, true)) {
+            header('Access-Control-Allow-Origin: ' . $origin);
+            header('Vary: Origin');
+        }
+        header('Access-Control-Allow-Headers: Content-Type,Authorization');
+        header('Access-Control-Allow-Methods: GET,POST,OPTIONS');
+        if (isset($_SERVER['REQUEST_METHOD']) && $_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
             exit();
         }
 
         // $this->load->model('User_model');
+        $this->load->database();
         $this->load->model('Karyawan_model');
         $this->load->library('Jwt_lib');
+        $this->load->library('Employee_auth');
+        $this->load->library('Auth_throttle');
         header('Content-Type: application/json; charset=utf-8');
+    }
+
+    protected function throttle_sleep($seconds)
+    {
+        if ($seconds > 0) {
+            sleep((int) $seconds);
+        }
     }
 
     // ============ LOGIN MENGGUNAKAN PIN ============
     public function login_pin()
     {
-        $raw = file_get_contents("php://input");
+        $raw = (isset($this->input->raw_input_stream) && $this->input->raw_input_stream !== '')
+            ? $this->input->raw_input_stream
+            : file_get_contents("php://input");
         $input = json_decode($raw, true);
 
         if (!$input || !isset($input['pin'])) {
@@ -35,11 +60,43 @@ class Auth extends CI_Controller
             return;
         }
 
-        $pin = $input["pin"];
-        $device_id = $input["device_id"];
+        $pin = is_string($input["pin"]) || is_int($input["pin"]) ? (string) $input["pin"] : '';
+        $device_id = is_string($input["device_id"]) ? trim($input["device_id"]) : '';
+        if (!preg_match('/^[A-Za-z0-9._:-]{1,100}$/D', $device_id)) {
+            echo json_encode(["status" => false, "message" => "Format device_id tidak valid"]);
+            return;
+        }
+
+        $ip = (string) $this->input->ip_address();
+        $throttle = $this->auth_throttle->begin_pin_attempt($this->db, $ip, $device_id);
+        if (empty($throttle['available'])) {
+            log_message('error', 'PIN login unavailable: pin_login_attempts table missing');
+            http_response_code(503);
+            echo json_encode([
+                "status" => false,
+                "message" => "Layanan login sementara tidak tersedia."
+            ]);
+            return;
+        }
+        if (!empty($throttle['global_alarm'])) {
+            log_message('error', 'ALERT: High global volume of failed PIN login attempts');
+            if (!empty($throttle['delay_seconds'])) {
+                $this->throttle_sleep((int) $throttle['delay_seconds']);
+            }
+        }
+        if (empty($throttle['allowed'])) {
+            log_message('error', 'PIN login throttled for IP ' . $ip . ' device ' . $device_id);
+            http_response_code(429);
+            echo json_encode([
+                "status" => false,
+                "message" => "Terlalu banyak percobaan PIN gagal. Silakan tunggu beberapa menit."
+            ]);
+            return;
+        }
 
         $u = $this->Karyawan_model->find_by_pin($pin);
-        if (!$u) {
+        if (!$u || (isset($u->st_aktif) && (string) $u->st_aktif !== '1')) {
+            log_message('info', 'PIN login failed from IP ' . $ip . ' device ' . $device_id);
             echo json_encode(["status" => false, "message" => "PIN salah"]);
             return;
         }
@@ -48,8 +105,9 @@ class Auth extends CI_Controller
         $row = $this->db->get_where("user_devices", ["karyawan_id" => $u->karyawanid])->row();
 
         if ($row) {
-            // Jika perangkat berbeda → tolak login
+            // Jika perangkat berbeda → tolak login (tetap tercatat sebagai percobaan gagal)
             if ($row->device_id !== $device_id) {
+                log_message('info', 'PIN login device mismatch for karyawan ' . (int) $u->karyawanid . ' from IP ' . $ip);
                 echo json_encode([
                     "status" => false,
                     "message" => "Akun ini sudah dikunci ke perangkat lain.\nHubungi admin untuk reset device."
@@ -61,17 +119,20 @@ class Auth extends CI_Controller
             $this->db->update("user_devices", [
                 "last_seen" => date("Y-m-d H:i:s"),
                 "user_agent" => $this->input->user_agent(),
-                "ip" => $this->input->ip_address()
-            ], ["karyawan_id" => $row->id]);
+                "ip" => $ip
+            ], ["karyawan_id" => $u->karyawanid]);
         } else {
             // jika pertama kali login → simpan device
             $this->db->insert("user_devices", [
                 "karyawan_id" => $u->karyawanid,
                 "device_id" => $device_id,
                 "user_agent" => $this->input->user_agent(),
-                "ip" => $this->input->ip_address()                
+                "ip" => $ip
             ]);
         }
+
+        // Hapus hanya baris percobaan saat ini agar kegagalan sebelumnya tetap terhitung
+        $this->auth_throttle->remove_pin_attempt($this->db, $throttle['attempt_id'] ?? null);
 
         // Simpan tipe pegawai untuk sesi login client.
         $tipe_pegawai_id = !empty($u->tipe_pegawai_id) ? (int) $u->tipe_pegawai_id : null;
@@ -132,34 +193,50 @@ class Auth extends CI_Controller
 
     public function reset_pin()
     {
-        $authHeader = $this->input->get_request_header('Authorization');
-        if (!$authHeader) {
-            return $this->_json(false, 'Unauthorized', 401);
+        $auth = $this->employee_auth->authenticate($this);
+        if (empty($auth['ok'])) {
+            return $this->_json(false, $auth['message'], $auth['http']);
         }
 
-        $jwt = preg_replace('/^Bearer\s+/', '', $authHeader);
-
-        $payload = $this->jwt_lib->decode($jwt);
-        if (!$payload || !isset($payload['karyawan_id'])) {
-            return $this->_json(false, 'Token tidak valid', 401);
+        $userId = (int) $auth['user']['karyawan_id'];
+        $input  = json_decode($this->input->raw_input_stream, true);
+        if (!is_array($input)) {
+            return $this->_json(false, 'Payload tidak valid', 400);
         }
 
-        $userId = $payload['karyawan_id'];
+        $oldPin = isset($input['old_pin']) ? (string) $input['old_pin'] : (isset($input['current_pin']) ? (string) $input['current_pin'] : '');
+        $pin    = isset($input['pin']) ? (string) $input['pin'] : '';
 
-        $input = json_decode($this->input->raw_input_stream, true);
-        $pin   = $input['pin'] ?? null;
+        if ($oldPin === '') return $this->_json(false, 'PIN lama wajib diisi', 400);
+        if ($pin === '') return $this->_json(false, 'PIN baru wajib diisi', 400);
+        if (!ctype_digit($pin)) return $this->_json(false, 'PIN harus angka', 400);
+        if (strlen($pin) < 6 || strlen($pin) > 20) return $this->_json(false, 'PIN minimal 6 digit', 400);
 
-        if (!$pin) return $this->_json(false, 'PIN wajib diisi');
-        if (!ctype_digit($pin)) return $this->_json(false, 'PIN harus angka');
-        if (strlen($pin) < 6) return $this->_json(false, 'PIN minimal 6 digit');
+        $ip = (string) $this->input->ip_address();
+        $resetQuota = $this->auth_throttle->consume_pin_reset_attempt($this->db, $userId, $ip);
+        if (empty($resetQuota['available'])) {
+            return $this->_json(false, 'Layanan ubah PIN sementara tidak tersedia.', 503);
+        }
+        if (empty($resetQuota['allowed'])) {
+            return $this->_json(false, 'Terlalu banyak percobaan ubah PIN. Silakan coba lagi dalam 24 jam.', 429);
+        }
+
+        $emp = $this->Karyawan_model->get_pin_hash_by_id($userId);
+        if (!$emp || empty($emp->pin) || !password_verify($oldPin, $emp->pin)) {
+            return $this->_json(false, 'PIN lama tidak sesuai', 403);
+        }
+
+        if ($this->Karyawan_model->pin_in_use($pin)) {
+            return $this->_json(false, 'PIN tidak dapat digunakan. Silakan pilih PIN lain.', 400);
+        }
 
         $pin_sha256 = hash('sha256', $pin);
         $pin_bcrypt = password_hash($pin, PASSWORD_BCRYPT);
 
-        $ok = $this->Karyawan_model->reset_pin($userId, $pin_sha256, $pin_bcrypt);
+        $ok = $this->Karyawan_model->reset_pin($userId, $pin_sha256, $pin_bcrypt, $pin);
 
         if (!$ok) {
-            return $this->_json(false, 'Gagal reset PIN');
+            return $this->_json(false, 'Gagal reset PIN', 500);
         }
 
         return $this->_json(true, 'PIN berhasil diperbarui, silakan login ulang');

@@ -7,6 +7,17 @@ class Slipgaji_thl extends CI_Controller
     {
         parent::__construct();
 
+        $method = $this->router->fetch_method();
+        if ($method !== 'pdf' && $method !== 'generate_url') {
+            if (!$this->session->userdata('login')) {
+                redirect('admin/login');
+            }
+            if (!$this->session->userdata('admin_login')) {
+                show_error('Akses ditolak', 403);
+            }
+        }
+
+        $this->load->library('Slip_signature');
         $this->load->model('Upload_slipgaji_thl_model', 'um');
     }
 
@@ -19,7 +30,8 @@ class Slipgaji_thl extends CI_Controller
     {
         
     
-        if (!$this->session->userdata('login')) {
+        if (!$this->session->userdata('login') || !$this->session->userdata('admin_login')) {
+            $this->output->set_status_header(403);
             echo json_encode([
                 'status'  => false,
                 'message' => 'Unauthorized'
@@ -39,19 +51,19 @@ class Slipgaji_thl extends CI_Controller
         }
 
         $exp = time() + 300;
-
-        $payload = $nip . '|' . $periode . '|' . $exp;
-
-        $sig = hash_hmac(
-            'sha256',
-            $payload,
-            SLIP_SECRET_KEY
-        );
+        $sig = Slip_signature::sign('thl', $nip, $periode, $exp);
+        if ($sig === null) {
+            echo json_encode([
+                'status'  => false,
+                'message' => 'Konfigurasi secret slip belum siap'
+            ]);
+            return;
+        }
 
         echo json_encode([
             'status' => true,
             'url' => site_url(
-                'admin/slipgaji/pdf?' .
+                'admin/slipgaji_thl/pdf?' .
                 http_build_query([
                     'nip'      => $nip,
                     'periode'  => $periode,
@@ -77,20 +89,8 @@ class Slipgaji_thl extends CI_Controller
             show_error('Parameter tidak lengkap', 400);
         }
 
-        if (time() > (int)$exp) {
-            show_error('Link sudah kadaluarsa', 403);
-        }
-
-        $payload = $nip . '|' . $periode . '|' . $exp;
-
-        $expected = hash_hmac(
-            'sha256',
-            $payload,
-            SLIP_SECRET_KEY
-        );
-
-        if (!hash_equals($expected, $sig)) {
-            show_error('Signature tidak valid', 403);
+        if (!Slip_signature::verify('thl', $nip, $periode, $exp, $sig)) {
+            show_error('Signature tidak valid atau kadaluarsa', 403);
         }
 
         $data['slip'] = $this->um->get_slip_periode_nip($nip, $periode);
@@ -103,12 +103,12 @@ class Slipgaji_thl extends CI_Controller
 
         $options = new \Dompdf\Options();
         $options->set('isHtml5ParserEnabled', true);
-        $options->set('isRemoteEnabled', true);
+        $options->set('isRemoteEnabled', false);
 
         $dompdf = new \Dompdf\Dompdf($options);
 
         $html = $this->load->view(
-            'admin/upload_slipgaji/pdf',
+            'admin/upload_slipgaji_thl/pdf_thl',
             $data,
             TRUE
         );

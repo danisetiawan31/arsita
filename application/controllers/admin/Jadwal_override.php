@@ -105,6 +105,11 @@ class Jadwal_override extends CI_Controller
 
     public function delete($id)
     {
+        if (strtoupper((string) $this->input->method(true)) !== 'POST') {
+            show_error('Method Not Allowed', 405);
+            return;
+        }
+
         $this->jadwal->delete($id);
         $this->session->set_flashdata('success', 'Jadwal berhasil dihapus');
         redirect('admin/jadwal_override');

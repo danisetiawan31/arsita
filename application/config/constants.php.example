@@ -12,7 +12,8 @@ defined('BASEPATH') OR exit('No direct script access allowed');
 |
 */
 defined('SHOW_DEBUG_BACKTRACE') OR define('SHOW_DEBUG_BACKTRACE', TRUE);
-define('SLIP_SECRET_KEY', 'CHANGE_ME_SLIP_KEY');
+// Generate SLIP_SECRET_KEY with >= 32 random bytes (e.g. bin2hex(random_bytes(32))).
+defined('SLIP_SECRET_KEY') OR define('SLIP_SECRET_KEY', 'CHANGE_ME_SLIP_KEY');
 /*
 |--------------------------------------------------------------------------
 | File and Directory Modes

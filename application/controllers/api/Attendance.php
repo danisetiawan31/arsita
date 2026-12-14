@@ -8,6 +8,7 @@ class Attendance extends CI_Controller
         parent::__construct();
         $this->load->library('Signature_lib');
         $this->load->library('Jwt_lib');
+        $this->load->library('Employee_auth');
         $this->load->model('Attendance_model');
         $this->load->model('User_model');
         $this->load->model('Karyawan_model');
@@ -96,9 +97,6 @@ class Attendance extends CI_Controller
     public function scan()
     {
         header('Content-Type: application/json');
-        ini_set('display_errors', 1);
-        ini_set('display_startup_errors', 1);
-        error_reporting(E_ALL);
 
         $json = json_decode(file_get_contents('php://input'), true);
         if (!$json || empty($json['token'])) {
@@ -107,28 +105,14 @@ class Attendance extends CI_Controller
         }
 
         /* ================= AUTH ================= */
-        $auth = $this->input->get_request_header('Authorization');
-        if (!$auth) {
-            echo json_encode(['status' => false, 'message' => 'Missing auth']);
+        $authRes = $this->employee_auth->authenticate($this, $this->db_siap);
+        if (empty($authRes['ok'])) {
+            http_response_code((int) ($authRes['http'] ?? 401));
+            echo json_encode(['status' => false, 'message' => $authRes['message'] ?? 'Invalid auth']);
             return;
         }
-
-        $jwt = preg_replace('/^Bearer\s+/', '', $auth);
-        $user_payload = $this->jwt_lib->decode($jwt);
-        if (!$user_payload || empty($user_payload['karyawan_id'])) {
-            echo json_encode(['status' => false, 'message' => 'Invalid auth']);
-            return;
-        }
-
-        $user_id = $user_payload['karyawan_id'];
-        $device_id_token = $user_payload['device_id'] ?? null;
-
-        /* ================= DEVICE ================= */
-        $device = $this->db->get_where('user_devices', ['karyawan_id' => $user_id])->row();
-        if (!$device || !$device_id_token || $device->device_id !== $device_id_token) {
-            echo json_encode(['status' => false, 'message' => 'Device tidak sah']);
-            return;
-        }
+        $user_payload = $authRes['user'];
+        $user_id = (int) $user_payload['karyawan_id'];
 
         /* ================= BLACKLIST ================= */
         if ($this->db->get_where('fake_gps_blacklist', [
@@ -398,24 +382,16 @@ class Attendance extends CI_Controller
             'ua'       => $this->input->user_agent()
         ];
 
-        $saved = $this->Attendance_model->insert_qr_attendance(
+        $saved = $this->Attendance_model->insert_qr_attendance_with_nonce(
             $user_id,
             'loc_' . $location_id,
             $status,
             $meta,
-            date('Y-m-d H:i:s')
+            date('Y-m-d H:i:s'),
+            $nonce
         );
         if (!$saved['status']) {
             echo json_encode($saved);
-            return;
-        }
-
-        /* ================= MARK NONCE TERPAKAI & BUAT QR BARU ================= */
-        if (!$this->Attendance_model->mark_nonce_used($nonce)) {
-            echo json_encode([
-                'status' => false,
-                'message' => 'QR sudah digunakan (race condition)'
-            ]);
             return;
         }
         /* ================= RESPONSE AKHIR ================= */
@@ -430,19 +406,13 @@ class Attendance extends CI_Controller
 
     public function status_today()
     {
-        $auth = $this->input->get_request_header('Authorization');
-        if (!$auth) {
-            echo json_encode(['status' => false, 'message' => 'no auth']);
+        $authRes = $this->employee_auth->authenticate($this, $this->db_siap);
+        if (empty($authRes['ok'])) {
+            http_response_code((int) ($authRes['http'] ?? 401));
+            echo json_encode(['status' => false, 'message' => $authRes['message'] ?? 'invalid token']);
             return;
         }
-
-        $jwt = preg_replace('/^Bearer\s+/', '', $auth);
-        $user = $this->jwt_lib->decode($jwt);
-
-        if (!$user || empty($user['karyawan_id'])) {
-            echo json_encode(['status' => false, 'message' => 'invalid token']);
-            return;
-        }
+        $user = $authRes['user'];
 
         $data = $this->Attendance_model->get_today_summary($user['karyawan_id']);
 
@@ -455,33 +425,15 @@ class Attendance extends CI_Controller
         ]);
     }
 
-    public function today_summary()
-    {
-        header('Content-Type: application/json');
-        $user_id = $this->auth_user_id(); // sesuai sistem kamu
-        $summary = $this->Attendance_model->get_today_summary($user_id);
-
-
-        echo json_encode([
-            'status' => true,
-            'data' => $summary
-        ]);
-    }
-
     public function history()
     {
-        $auth = $this->input->get_request_header('Authorization');
-        if (!$auth) {
-            echo json_encode(['status' => false, 'message' => 'Missing auth']);
+        $authRes = $this->employee_auth->authenticate($this, $this->db_siap);
+        if (empty($authRes['ok'])) {
+            http_response_code((int) ($authRes['http'] ?? 401));
+            echo json_encode(['status' => false, 'message' => $authRes['message'] ?? 'Invalid auth']);
             return;
         }
-        $jwt = preg_replace('/^Bearer\s+/', '', $auth);
-
-        $user = $this->jwt_lib->decode($jwt);
-        if (!$user || !isset($user['karyawan_id'])) {
-            echo json_encode(['status' => false, 'message' => 'Invalid auth']);
-            return;
-        }
+        $user = $authRes['user'];
 
         echo json_encode([
             'status' => true,
@@ -491,124 +443,27 @@ class Attendance extends CI_Controller
 
     public function manual()
     {
-        header('Content-Type: application/json');
-
-        /* ================= AUTH ================= */
-        $auth = $this->input->get_request_header('Authorization');
-        if (!$auth) {
-            echo json_encode(['status' => false, 'message' => 'Missing auth']);
-            return;
-        }
-
-        $jwt  = preg_replace('/^Bearer\s+/', '', $auth);
-        $user = $this->jwt_lib->decode($jwt);
-
-        if (!$user || empty($user['karyawan_id'])) {
-            echo json_encode(['status' => false, 'message' => 'Invalid token']);
-            return;
-        }
-
-        $user_id = $user['karyawan_id'];
-
-        /* ================= INPUT ================= */
-        $json = json_decode(file_get_contents('php://input'), true);
-        if (!$json) {
-            echo json_encode(['status' => false, 'message' => 'Invalid JSON']);
-            return;
-        }
-
-        $status   = $json['status'] ? $json['status'] : null; // masuk | pulang
-        $reason   = $json['reason'] ? $json['reason'] : null;
-        $date     = $json['date'] ? $json['date'] : date('Y-m-d');
-        $time     = $json['time'] ? $json['time'] : null;
-        $event_id = $json['event_id'] ? $json['event_id'] : 'manual';
-
-        /* ================= VALIDASI ================= */
-        if (!in_array($status, ['masuk', 'pulang'])) {
-            echo json_encode(['status' => false, 'message' => 'Status harus masuk atau pulang']);
-            return;
-        }
-
-        if (!$time || !preg_match('/^\d{2}:\d{2}$/', $time)) {
-            echo json_encode(['status' => false, 'message' => 'Format jam harus HH:MM']);
-            return;
-        }
-
-        // normalisasi jam → HH:MM:SS
-        $time .= ':00';
-
-        // gabungkan tanggal + jam
-        $scanned_at = $date . ' ' . $time;
-
-        /* ================= CEK DUPLIKASI ================= */
-        $summary = $this->Attendance_model->get_summary_by_date($user_id, $date);
-
-        if ($status === 'masuk' && !empty($summary['masuk'])) {
-            echo json_encode(['status' => false, 'message' => 'Jam masuk sudah terisi di tanggal ini']);
-            return;
-        }
-
-        if ($status === 'pulang' && !empty($summary['pulang'])) {
-            echo json_encode(['status' => false, 'message' => 'Jam pulang sudah terisi di tanggal ini']);
-            return;
-        }
-
-        /* ================= META ================= */
-        $meta = [
-            'manual'      => true,
-            'reason'      => $reason,
-            'ip'          => $this->input->ip_address(),
-            'user_agent'  => $this->input->user_agent(),
-            'lat'         => $json['lat'] ?? null,
-            'lng'         => $json['lng'] ?? null,
-            'created_by'  => $user_id
-        ];
-
-        /* ================= SAVE ================= */
-        $this->Attendance_model->insert_attendance(
-            $user_id,
-            $event_id,
-            $status,
-            $meta,
-            'manual',
-            $reason,
-            $scanned_at // ⬅️ PENTING: jam manual benar-benar disimpan
-        );
-
-        echo json_encode([
-            'status'  => true,
-            'message' => 'Pengajuan presensi manual berhasil'
-        ]);
+        $this->output->set_status_header(403)
+            ->set_content_type('application/json', 'utf-8')
+            ->set_output(json_encode([
+                'status'  => false,
+                'message' => 'Pengajuan presensi manual dinonaktifkan. Silakan hubungi Admin SDM.'
+            ]));
     }
 
     public function cuti_submit()
     {
         try {
-            // Ambil Authorization Header
-            $auth = $this->input->get_request_header('Authorization');
-            if (!$auth) {
+            $authRes = $this->employee_auth->authenticate($this, $this->db_siap);
+            if (empty($authRes['ok'])) {
+                http_response_code((int) ($authRes['http'] ?? 401));
                 echo json_encode([
                     'status' => false,
-                    'message' => 'Missing auth'
+                    'message' => $authRes['message'] ?? 'Invalid auth'
                 ]);
-                exit;
+                return;
             }
-
-            // Ambil JWT
-            $jwt = preg_replace('/^Bearer\s+/', '', $auth);
-
-            // Decode JWT (HASIL ARRAY)
-            $user = $this->jwt_lib->decode($jwt);
-
-            if (!$user || !isset($user['karyawan_id'])) {
-                echo json_encode([
-                    'status' => false,
-                    'message' => 'Invalid auth'
-                ]);
-                exit;
-            }
-
-            $karyawan_id = $user['karyawan_id'];
+            $karyawan_id = (int) $authRes['user']['karyawan_id'];
 
             // Ambil JSON body
             $input = json_decode(file_get_contents("php://input"), true);
@@ -620,12 +475,12 @@ class Attendance extends CI_Controller
                 exit;
             }
 
-            $type   = $input['type'] ?? null;
-            $start  = $input['start_date'] ?? null;
-            $end    = $input['end_date'] ?? null;
-            $reason = $input['reason'] ?? null;
+            $type   = isset($input['type']) && is_string($input['type']) ? trim($input['type']) : '';
+            $start  = isset($input['start_date']) && is_string($input['start_date']) ? trim($input['start_date']) : '';
+            $end    = isset($input['end_date']) && is_string($input['end_date']) ? trim($input['end_date']) : '';
+            $reason = isset($input['reason']) && is_string($input['reason']) ? trim($input['reason']) : '';
 
-            if (!$type || !$start || !$end || !$reason) {
+            if ($type === '' || $start === '' || $end === '' || $reason === '') {
                 echo json_encode([
                     'status' => false,
                     'message' => 'Data tidak lengkap'
@@ -633,17 +488,38 @@ class Attendance extends CI_Controller
                 return;
             }
 
-            // ================= VALIDASI FORMAT & TANGGAL =================
-            $startTs = strtotime($start);
-            $endTs   = strtotime($end);
+            $allowedTypes = ['Tahunan', 'Melahirkan', 'Sakit', 'Izin', 'Haji', 'Umroh', 'Dinas Luar'];
+            if (!in_array($type, $allowedTypes, true)) {
+                echo json_encode([
+                    'status' => false,
+                    'message' => 'Jenis pengajuan tidak valid'
+                ]);
+                return;
+            }
 
-            if (!$startTs || !$endTs) {
+            $reasonLen = function_exists('mb_strlen') ? mb_strlen($reason, 'UTF-8') : strlen($reason);
+            if ($reasonLen > 500) {
+                echo json_encode([
+                    'status' => false,
+                    'message' => 'Alasan maksimal 500 karakter'
+                ]);
+                return;
+            }
+
+            // ================= VALIDASI FORMAT & TANGGAL =================
+            if (!preg_match('/^(\d{4})-(\d{2})-(\d{2})$/D', $start, $sm)
+                || !preg_match('/^(\d{4})-(\d{2})-(\d{2})$/D', $end, $em)
+                || !checkdate((int) $sm[2], (int) $sm[3], (int) $sm[1])
+                || !checkdate((int) $em[2], (int) $em[3], (int) $em[1])) {
                 echo json_encode([
                     'status' => false,
                     'message' => 'Format tanggal tidak valid'
                 ]);
                 return;
             }
+
+            $startTs = strtotime($start);
+            $endTs   = strtotime($end);
 
             // ❌ Tanggal selesai < tanggal mulai
             if ($endTs < $startTs) {
@@ -687,10 +563,10 @@ class Attendance extends CI_Controller
             ]);
             exit;
         } catch (Throwable $e) {
+            log_message('error', 'cuti_submit error: ' . $e->getMessage());
             echo json_encode([
                 'status' => false,
-                'message' => 'Server error',
-                'error' => $e->getMessage()
+                'message' => 'Server error'
             ]);
             exit;
         }
@@ -701,26 +577,16 @@ class Attendance extends CI_Controller
         header('Content-Type: application/json');
 
         try {
-            // ===== AMBIL TOKEN =====
-            $auth = $this->input->get_request_header('Authorization');
-            if (!$auth) {
+            $authRes = $this->employee_auth->authenticate($this, $this->db_siap);
+            if (empty($authRes['ok'])) {
+                http_response_code((int) ($authRes['http'] ?? 401));
                 echo json_encode([
                     'status' => false,
-                    'message' => 'Missing auth'
+                    'message' => $authRes['message'] ?? 'Invalid auth'
                 ]);
                 return;
             }
-
-            $jwt = preg_replace('/^Bearer\s+/', '', $auth);
-            $user = $this->jwt_lib->decode($jwt);
-
-            if (!$user || !isset($user['karyawan_id'])) {
-                echo json_encode([
-                    'status' => false,
-                    'message' => 'Invalid auth'
-                ]);
-                return;
-            }
+            $user = $authRes['user'];
 
             // ===== QUERY CUTI =====
             $this->db->select('id, tipe_cuti, tgl_mulai, tgl_selesai, status, alasan_ditolak, created_at');
@@ -736,10 +602,10 @@ class Attendance extends CI_Controller
             ]);
             return;
         } catch (Throwable $e) {
+            log_message('error', 'cuti_history error: ' . $e->getMessage());
             echo json_encode([
                 'status' => false,
-                'message' => 'Server error',
-                'error' => $e->getMessage()
+                'message' => 'Server error'
             ]);
             return;
         }
@@ -747,19 +613,13 @@ class Attendance extends CI_Controller
 
     public function cuti_batal()
     {
-        $auth = $this->input->get_request_header('Authorization');
-        if (!$auth) {
-            echo json_encode(['status' => false, 'message' => 'Missing auth']);
+        $authRes = $this->employee_auth->authenticate($this, $this->db_siap);
+        if (empty($authRes['ok'])) {
+            http_response_code((int) ($authRes['http'] ?? 401));
+            echo json_encode(['status' => false, 'message' => $authRes['message'] ?? 'Invalid auth']);
             return;
         }
-
-        $jwt = preg_replace('/^Bearer\s+/', '', $auth);
-        $user = $this->jwt_lib->decode($jwt);
-
-        if (!$user || !isset($user['karyawan_id'])) {
-            echo json_encode(['status' => false, 'message' => 'Invalid auth']);
-            return;
-        }
+        $user = $authRes['user'];
 
         $input = json_decode(file_get_contents("php://input"), true);
         if (!$input || empty($input['id'])) {
@@ -796,19 +656,13 @@ class Attendance extends CI_Controller
     // ============================
     public function jadwal()
     {
-        $auth = $this->input->get_request_header('Authorization');
-        if (!$auth) {
-            echo json_encode(['status' => false, 'message' => 'no auth']);
+        $authRes = $this->employee_auth->authenticate($this, $this->db_siap);
+        if (empty($authRes['ok'])) {
+            http_response_code((int) ($authRes['http'] ?? 401));
+            echo json_encode(['status' => false, 'message' => $authRes['message'] ?? 'invalid token']);
             return;
         }
-
-        $jwt  = preg_replace('/^Bearer\s+/', '', $auth);
-        $user = $this->jwt_lib->decode($jwt);
-
-        if (!$user || empty($user['karyawan_id'])) {
-            echo json_encode(['status' => false, 'message' => 'invalid token']);
-            return;
-        }
+        $user = $authRes['user'];
 
         $bulan = $this->input->get('bulan') ?? date('m');
         $tahun = $this->input->get('tahun') ?? date('Y');
@@ -1047,6 +901,13 @@ class Attendance extends CI_Controller
 
         $update_data = $data;
         $update_data['token'] = $token;
+        $identityChanged = (trim((string) ($data['nip'] ?? '')) !== trim((string) ($current['nip'] ?? '')))
+            || (trim((string) ($data['status_pegawai'] ?? '')) !== trim((string) ($current['status_pegawai'] ?? '')));
+        if ($identityChanged && method_exists($this->db_siap, 'field_exists') && $this->db_siap->field_exists('slip_verified', 'karyawan')) {
+            $update_data['slip_verified'] = 0;
+            $update_data['slip_verified_at'] = null;
+            $update_data['slip_verified_by'] = null;
+        }
         $updated = $this->db_siap->where('karyawanid', $karyawan_id)
             ->update('karyawan', $update_data);
         if (!$updated) {
@@ -1165,6 +1026,18 @@ class Attendance extends CI_Controller
     private function profile_identity_user()
     {
         $this->output->set_content_type('application/json', 'utf-8')->set_header('Cache-Control: no-store, private');
+        if (isset($this->employee_auth)) {
+            $auth = $this->employee_auth->authenticate($this, $this->db_siap);
+            if (empty($auth['ok'])) {
+                $this->profile_identity_error(
+                    $auth['message'] ?? 'Sesi tidak valid. Silakan login kembali.',
+                    $auth['error_code'] ?? 'AUTH_INVALID',
+                    (int) ($auth['http'] ?? 401)
+                );
+                return null;
+            }
+            return $auth['user'];
+        }
         $header = $this->input->get_request_header('Authorization', false);
         if (!is_string($header) || strlen($header) > 8192 || !preg_match('/^Bearer\s+(\S+)$/iD', $header, $match)) {
             $this->profile_identity_error('Sesi tidak valid. Silakan login kembali.', 'AUTH_INVALID', 401);
@@ -1393,6 +1266,14 @@ class Attendance extends CI_Controller
 
     private function profile_authenticated_user()
     {
+        if (isset($this->employee_auth)) {
+            $auth = $this->employee_auth->authenticate($this, $this->db_siap);
+            if (empty($auth['ok'])) {
+                $this->profile_photo_error($auth['message'] ?? 'Sesi tidak valid. Silakan login kembali.', (int) ($auth['http'] ?? 401));
+                return null;
+            }
+            return $auth['user'];
+        }
         $auth = $this->input->get_request_header('Authorization');
         $jwt = $auth ? preg_replace('/^Bearer\s+/', '', $auth) : '';
         $user = $jwt ? $this->jwt_lib->decode($jwt) : null;

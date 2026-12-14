@@ -9,13 +9,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
 
     <!-- Select2 & jQuery -->
-    <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
-    <script src="https://cdn.jsdelivr.net/npm/jquery@3.7.1/dist/jquery.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <link href="<?= base_url('assets/vendor/select2/select2.min.css') ?>" rel="stylesheet" />
+    <script src="<?= base_url('assets/vendor/jquery/jquery-3.7.1.min.js') ?>"></script>
+    <script src="<?= base_url('assets/vendor/select2/select2.min.js') ?>"></script>
+    <script src="<?= base_url('assets/vendor/sweetalert2/sweetalert2.all.min.js') ?>"></script>
 
     <!-- Font Awesome -->
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" integrity="sha384-PPIZEGYM1v8zp5Py7UjFb79S58UeqCL9pYVnVPURKEqvioPROaVAJKKLzvH2rDnI" crossorigin="anonymous">
 
     <style>
         :root {
@@ -1147,8 +1147,12 @@
             }
 
             // Init filter
-            initDivisi(<?= $selected_divisi ?? 'null' ?>);
-            initPegawai(<?= $selected_divisi ?? 'null' ?>, <?= $selected_pegawai ?? 'null' ?>);
+            <?php
+            $safe_selected_divisi = isset($selected_divisi) && (is_int($selected_divisi) || (is_string($selected_divisi) && ctype_digit($selected_divisi))) && (int) $selected_divisi > 0 ? (int) $selected_divisi : null;
+            $safe_selected_pegawai = isset($selected_pegawai) && (is_int($selected_pegawai) || (is_string($selected_pegawai) && ctype_digit($selected_pegawai))) && (int) $selected_pegawai > 0 ? (int) $selected_pegawai : null;
+            ?>
+            initDivisi(<?= json_encode($safe_selected_divisi) ?>);
+            initPegawai(<?= json_encode($safe_selected_divisi) ?>, <?= json_encode($safe_selected_pegawai) ?>);
             $('#bulan,#tahun,#selectShift').change(() => loadData(1));
 
             // Pagination
@@ -1243,6 +1247,16 @@
                     if (res.shift3) $shift.append('<option value="3">Shift 3 (' + res.shift3 + ')</option>');
                 });
             });
+
+            <?php if (isset($this->security)): ?>
+            $.ajaxPrefilter(function(options) {
+                if (String(options.type || 'GET').toUpperCase() === 'POST') {
+                    var pair = encodeURIComponent(<?= json_encode($this->security->get_csrf_token_name()) ?>) + '=' + encodeURIComponent(<?= json_encode($this->security->get_csrf_hash()) ?>);
+                    if (!options.data) options.data = pair;
+                    else if (typeof options.data === 'string' && options.data.indexOf(encodeURIComponent(<?= json_encode($this->security->get_csrf_token_name()) ?>) + '=') === -1) options.data += '&' + pair;
+                }
+            });
+            <?php endif; ?>
 
             $('#formJadwal').submit(function(e) {
                 e.preventDefault();

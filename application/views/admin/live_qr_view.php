@@ -161,8 +161,12 @@
     <div class="header">
         <h1>📡 Live QR Presensi</h1>
         <div class="admin">
-            👤 <?= $this->session->userdata('admin_name') ?> |
-            <a href="<?= base_url('index.php/admin/login/logout') ?>" style="color:#fff;">Logout</a>
+            👤 <?= html_escape($display_name ?? ($this->session->userdata('admin_name') ?: 'Live QR')) ?> |
+            <?php if (($auth_mode ?? 'admin') === 'kiosk'): ?>
+                <a href="<?= base_url('index.php/admin/liveqr/kiosk_logout') ?>" style="color:#fff;">Keluar Kiosk</a>
+            <?php else: ?>
+                <a href="<?= base_url('index.php/admin/login/logout') ?>" style="color:#fff;">Logout</a>
+            <?php endif; ?>
         </div>
     </div>
 
@@ -193,9 +197,9 @@
 
 
         </div>
-        <!-- <div><?php echo $hash; ?></div> -->
     </div>
 
+    <script src="<?= base_url('assets/vendor/qrcode/qrcode.min.js') ?>"></script>
     <script>
         let currentNonce = null;
         let currentExp = 0;
@@ -227,6 +231,11 @@
                     }
                 );
 
+                if (r.status === 401) {
+                    location.reload();
+                    return;
+                }
+
                 const j = await r.json();
                 if (!j.status) {
                     info.innerText = 'Gagal generate QR';
@@ -236,9 +245,10 @@
                 currentNonce = j.nonce;
                 currentExp = j.exp * 1000;
 
-                img.src =
-                    'https://api.qrserver.com/v1/create-qr-code/?size=320x320&data=' +
-                    encodeURIComponent(j.qr_url) + '&_=' + Date.now();
+                var qr = qrcode(0, 'M');
+                qr.addData(String(j.qr_url));
+                qr.make();
+                img.src = qr.createDataURL(8, 2);
 
                 img.style.display = 'block';
 
@@ -262,6 +272,11 @@
                         cache: 'no-store'
                     }
                 );
+
+                if (r.status === 401) {
+                    location.reload();
+                    return;
+                }
 
                 const j = await r.json();
 

@@ -7,6 +7,7 @@ class Simrs_doctor_login extends CI_Controller
         parent::__construct();
         date_default_timezone_set('Asia/Jakarta');
         $this->load->library('Jwt_lib');
+        $this->load->library('Employee_auth');
         $this->load->library('Simrs_doctor_login_token');
         $this->load->model('Simrs_doctor_login_model', 'doctor_login');
         $this->output->set_content_type('application/json', 'utf-8')->set_header('Cache-Control: no-store, private')
@@ -87,7 +88,11 @@ class Simrs_doctor_login extends CI_Controller
         if (!is_string($header) || strlen($header) > 8192 || !preg_match('/^Bearer\s+(\S+)$/iD', $header, $match)) {
             throw new UnexpectedValueException('AUTH_INVALID');
         }
-        return $this->doctor_login->authenticate($this->jwt_lib->decode($match[1]));
+        $auth = $this->doctor_login->authenticate($this->jwt_lib->decode($match[1]));
+        if (isset($this->employee_auth) && !$this->employee_auth->verify_active_and_token($this, $auth['karyawan_id'], $match[1])) {
+            throw new UnexpectedValueException('AUTH_INVALID');
+        }
+        return $auth;
     }
 
     private function respond($status, $message, $data = null, $code = null, $http_status = 200)

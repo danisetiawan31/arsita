@@ -10,14 +10,14 @@
     <link rel="shortcut icon" href="<?= base_url('assets/image/favicon.ico') ?>">
 
     <!-- Select2 -->
-    <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet">
+    <link href="<?= base_url('assets/vendor/select2/select2.min.css') ?>" rel="stylesheet">
 
     <!-- Font Awesome -->
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" integrity="sha384-PPIZEGYM1v8zp5Py7UjFb79S58UeqCL9pYVnVPURKEqvioPROaVAJKKLzvH2rDnI" crossorigin="anonymous">
 
-    <script src="https://cdn.jsdelivr.net/npm/jquery@3.7.1/dist/jquery.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <script src="<?= base_url('assets/vendor/jquery/jquery-3.7.1.min.js') ?>"></script>
+    <script src="<?= base_url('assets/vendor/select2/select2.min.js') ?>"></script>
+    <script src="<?= base_url('assets/vendor/sweetalert2/sweetalert2.all.min.js') ?>"></script>
 
     <style>
         :root {
@@ -1178,6 +1178,10 @@
 
             showLoading();
 
+            <?php if (isset($this->security)): ?>
+            data[<?= json_encode($this->security->get_csrf_token_name()) ?>] = <?= json_encode($this->security->get_csrf_hash()) ?>;
+            <?php endif; ?>
+
             $.post('<?= base_url("admin/cuti/store") ?>', data, function(res) {
                 if (!res.status) {
                     Swal.fire('Gagal', res.msg || 'Pengajuan cuti gagal disimpan.', 'error');
@@ -1270,6 +1274,10 @@
             }
 
             showLoading();
+
+            <?php if (isset($this->security)): ?>
+            data[<?= json_encode($this->security->get_csrf_token_name()) ?>] = <?= json_encode($this->security->get_csrf_hash()) ?>;
+            <?php endif; ?>
 
             $.post('<?= base_url("admin/cuti/update") ?>', data, function(res) {
                 if (!res.status) {

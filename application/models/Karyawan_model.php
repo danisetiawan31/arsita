@@ -4,31 +4,105 @@ class Karyawan_model extends CI_Model
 {
 
     protected $db_siap;
+    private $has_pin_hmac = null;
 
     public function __construct()
     {
         parent::__construct();
         $this->db_siap = $this->load->database('siap', TRUE);
+        $cfg = $this->resolve_config();
+        if ($cfg) {
+            $cfg->load('qr_config');
+        }
         date_default_timezone_set('Asia/Jakarta');
+    }
+
+    private function resolve_config()
+    {
+        if (property_exists($this, 'config') && $this->config) {
+            return $this->config;
+        }
+        if (function_exists('get_instance')) {
+            $ci = &get_instance();
+            if ($ci && isset($ci->config)) {
+                return $ci->config;
+            }
+        }
+        return null;
+    }
+
+    public function pin_pepper()
+    {
+        $cfg = $this->resolve_config();
+        if (!$cfg) {
+            return '';
+        }
+        $cfg->load('qr_config');
+        $pepper = (string) $cfg->item('pin_pepper');
+        if ($pepper === '') {
+            $pepper = (string) $cfg->item('pin_pepper', 'qr_config');
+        }
+        if ($pepper === '' || strpos($pepper, 'CHANGE_ME_') === 0) {
+            return '';
+        }
+        return $pepper;
+    }
+
+    public function pin_hmac($pin)
+    {
+        $pepper = $this->pin_pepper();
+        if ($pepper === '') {
+            return null;
+        }
+        return hash_hmac('sha256', (string) $pin, $pepper);
+    }
+
+    public function has_pin_hmac_column()
+    {
+        if ($this->has_pin_hmac === null) {
+            $this->has_pin_hmac = method_exists($this->db_siap, 'field_exists')
+                ? $this->db_siap->field_exists('pin_hmac', 'karyawan')
+                : false;
+        }
+        return $this->has_pin_hmac;
     }
 
     public function find_by_pin($pin)
     {
-        // Hitung SHA256 dari PIN input
-        $sha_pin = hash('sha256', $pin);
+        $pin = (string) $pin;
+        $hmac = $this->pin_hmac($pin);
+        $useHmac = ($hmac !== null && $this->has_pin_hmac_column());
 
-        // Query kandidat user langsung dari DB
+        if ($useHmac) {
+            $candidate = $this->db_siap
+                ->where('pin_hmac', $hmac)
+                ->get('karyawan')
+                ->row();
+
+            if ($candidate && !empty($candidate->pin) && password_verify($pin, $candidate->pin)) {
+                return $candidate;
+            }
+        }
+
+        // Legacy fallback: upgrade matching pin_sha256 rows to peppered HMAC on login
+        $sha_pin = hash('sha256', $pin);
         $candidate = $this->db_siap
             ->where('pin_sha256', $sha_pin)
             ->get('karyawan')
             ->row();
 
-        // Jika ada kandidat, verifikasi bcrypt
-        if ($candidate && password_verify($pin, $candidate->pin)) {
+        if ($candidate && !empty($candidate->pin) && password_verify($pin, $candidate->pin)) {
+            if ($useHmac) {
+                $this->db_siap
+                    ->where('karyawanid', $candidate->karyawanid)
+                    ->update('karyawan', [
+                        'pin_hmac'   => $hmac,
+                        'pin_sha256' => null,
+                    ]);
+            }
             return $candidate;
         }
 
-        // Kalau tidak ada yang cocok
         return null;
     }
 
@@ -117,14 +191,63 @@ class Karyawan_model extends CI_Model
         return false;
     }
 
-    public function reset_pin($userId, $pin_sha256, $pin_bcrypt)
+    public function pin_in_use($pin)
+    {
+        $pin = (string) $pin;
+        $hmac = $this->pin_hmac($pin);
+        if ($hmac !== null && $this->has_pin_hmac_column()) {
+            $cnt = $this->db_siap->where('pin_hmac', $hmac)->count_all_results('karyawan');
+            if ($cnt > 0) {
+                return true;
+            }
+        }
+        $sha = hash('sha256', $pin);
+        if ($this->db_siap->where('pin_sha256', $sha)->count_all_results('karyawan') > 0) {
+            return true;
+        }
+        return $this->db_siap->where('mpin', $pin)->count_all_results('karyawan') > 0;
+    }
+
+    public function get_pin_hash_by_id($userId)
     {
         return $this->db_siap
-            ->where('karyawanid', $userId)
-            ->update('karyawan', [
-                'pin_sha256'     => $pin_sha256,
-                'pin'            => $pin_bcrypt
-            ]);
+            ->select('karyawanid, pin, mpin')
+            ->where('karyawanid', (int) $userId)
+            ->limit(1)
+            ->get('karyawan')
+            ->row();
+    }
+
+    public function clear_token($userId)
+    {
+        return $this->db_siap
+            ->where('karyawanid', (int) $userId)
+            ->update('karyawan', ['token' => null]);
+    }
+
+    public function reset_pin($userId, $pin_sha256, $pin_bcrypt, $plainPin = null)
+    {
+        $update = [
+            'pin'   => $pin_bcrypt,
+            'token' => null,
+        ];
+
+        $hmac = $plainPin !== null ? $this->pin_hmac($plainPin) : null;
+        if ($hmac !== null && $this->has_pin_hmac_column()) {
+            $update['pin_hmac']   = $hmac;
+            $update['pin_sha256'] = null;
+        } else {
+            $update['pin_sha256'] = $pin_sha256;
+        }
+
+        // Decision D8: keep plaintext mpin synchronized for shared systems
+        if ($plainPin !== null) {
+            $update['mpin'] = $plainPin;
+        }
+
+        return $this->db_siap
+            ->where('karyawanid', (int) $userId)
+            ->update('karyawan', $update);
     }
 
     public function search_karyawan($keyword)

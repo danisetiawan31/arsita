@@ -297,6 +297,7 @@ class Simrs_account_verification_model extends CI_Model
             'nik_masked' => $masked,
             'nik_status' => $nik_status, 'pegawai_id_simrs' => $employee['PEGAWAI_ID_SIMRS'],
             'candidate_pegawai_id' => $assessment['candidate_id'], 'candidate_nama' => $assessment['candidate_name'],
+            'name_mismatch' => self::names_mismatch(isset($employee['nama']) ? $employee['nama'] : '', $assessment['candidate_name']),
             'simrs_accounts_count' => $assessment['accounts_count'], 'status' => $assessment['status'],
             'status_label' => $labels[$assessment['status']], 'message' => $assessment['message'], 'can_verify' => $assessment['status'] === 'ready'),
             $this->policy_item($employee));
@@ -314,6 +315,28 @@ class Simrs_account_verification_model extends CI_Model
         return array('qr_required' => $required, 'policy_version' => $available ? ($required ? 'required' : 'bypass') : null,
             'policy_available' => $available, 'can_update_policy' => $available && $eligible,
             'st_akses_simrs' => $available && !$required ? 1 : null);
+    }
+
+    /**
+     * Flags clear identity name mismatches between ARSITA employee and matched SIMRS doctor.
+     */
+    public static function names_mismatch($arsitaName, $simrsName)
+    {
+        if (!is_string($arsitaName) || !is_string($simrsName)) {
+            return false;
+        }
+        $normalize = function ($value) {
+            $clean = strtolower(trim($value));
+            $clean = preg_replace('/[^a-z0-9\s]/', ' ', $clean);
+            $clean = preg_replace('/\b(drg?|prof|h|hj|sp\s*[a-z]{1,4}|subsp|m\s*kes|m\s*si|mars|phd|s\s*ked)\b/i', ' ', $clean);
+            return trim(preg_replace('/\s+/', ' ', $clean));
+        };
+        $a = $normalize($arsitaName);
+        $b = $normalize($simrsName);
+        if ($a === '' || $b === '') {
+            return false;
+        }
+        return $a !== $b;
     }
 
     private static function positive_id($value)

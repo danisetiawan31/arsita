@@ -14,14 +14,16 @@ Options -Indexes
 # ==================================================
 # 3. Blokir akses ke file sensitif
 # ==================================================
-<FilesMatch "(^\.|\.env|\.git|\.log|composer\.json|composer\.lock|package\.json|phpunit\.xml)">
+<FilesMatch "(^\.|\.env|\.git|composer\.(json|lock)|package\.json|phpunit\.xml|^latest_.*\.txt$|\.(?i:zip|sql|md|log|bak|xls|xlsx)$)">
     Require all denied
 </FilesMatch>
 
 # ==================================================
-# 4. Blokir akses ke folder sensitif
+# 4. Blokir akses ke folder dan file sensitif (bekerja di / maupun /absen_qr/)
 # ==================================================
-RedirectMatch 403 ^/(application|system|vendor|tests)/
+RewriteRule ^(application|system|vendor|tests|database|\.claude|\.agents|uploads/slipgaji)(/|$) - [F,L,NC]
+RewriteRule ^(.*/)?latest_[^/]*\.txt$ - [F,L,NC]
+RewriteRule \.(zip|sql|md|log|bak|xls|xlsx)$ - [F,L,NC]
 
 # ==================================================
 # 5. Allow akses langsung ke folder client_web
@@ -52,6 +54,8 @@ RewriteRule .* - [F,L]
     Header always set X-Content-Type-Options "nosniff"
     Header always set X-XSS-Protection "1; mode=block"
     Header always set Referrer-Policy "strict-origin-when-cross-origin"
+    Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains" env=HTTPS
+    Header always set Content-Security-Policy-Report-Only "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; font-src 'self' data: https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; img-src 'self' data: blob:; connect-src 'self'; form-action 'self'; frame-ancestors 'self'"
 </IfModule>
 
 # ==================================================

@@ -32,11 +32,34 @@ class GoogleAuthenticator
 
     public function verifyCode($secret, $code, $discrepancy = 1)
     {
-        $currentSlice = floor(time() / 30);
+        return $this->verifyCodeWithStep($secret, $code, $discrepancy, null) !== false;
+    }
+
+    /**
+     * Verifies a 6-digit TOTP code and prevents replay within or before $lastUsedStep.
+     *
+     * @param string $secret
+     * @param string $code
+     * @param int $discrepancy
+     * @param int|string|null $lastUsedStep
+     * @return int|false Matched time step on success, false on failure
+     */
+    public function verifyCodeWithStep($secret, $code, $discrepancy = 1, $lastUsedStep = null)
+    {
+        if (!is_string($secret) || $secret === '' || !is_string($code) || !preg_match('/^\d{6}$/', $code)) {
+            return false;
+        }
+
+        $discrepancy = max(0, (int) $discrepancy);
+        $currentSlice = (int) floor(time() / 30);
 
         for ($i = -$discrepancy; $i <= $discrepancy; $i++) {
-            if (hash_equals($this->getCode($secret, $currentSlice + $i), $code)) {
-                return true;
+            $step = $currentSlice + $i;
+            if (hash_equals($this->getCode($secret, $step), $code)) {
+                if ($lastUsedStep !== null && $lastUsedStep !== '' && $step <= (int) $lastUsedStep) {
+                    return false;
+                }
+                return $step;
             }
         }
 
@@ -65,9 +88,16 @@ class GoogleAuthenticator
         return $decoded;
     }
 
+    public function getOtpAuthUri($issuer, $account, $secret)
+    {
+        return 'otpauth://totp/'
+            . rawurlencode((string) $issuer) . ':' . rawurlencode((string) $account)
+            . '?secret=' . rawurlencode((string) $secret)
+            . '&issuer=' . rawurlencode((string) $issuer);
+    }
+
     public function getQRCodeGoogleUrl($issuer, $account, $secret)
     {
-        $otpauth = "otpauth://totp/{$issuer}:{$account}?secret={$secret}&issuer={$issuer}";
-        return "https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=" . urlencode($otpauth);
+        return $this->getOtpAuthUri($issuer, $account, $secret);
     }
 }

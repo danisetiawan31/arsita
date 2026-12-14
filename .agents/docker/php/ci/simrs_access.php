@@ -1,8 +1,6 @@
 <?php
-// A git clone has no config/simrs_access.php (it holds a secret), so use the template
-// then. It reads SIMRS_ACCESS_SECRET from compose.yaml.
+// Docker only: always use simrs_access.php.example with SIMRS_ACCESS_SECRET from
+// compose.yaml so a local config/simrs_access.php never leaves $config empty or leaks keys.
 defined('BASEPATH') OR exit('No direct script access allowed');
 
-if (!is_file(APPPATH . 'config/simrs_access.php')) {
-	require APPPATH . 'config/simrs_access.php.example';
-}
+require APPPATH . 'config/simrs_access.php.example';

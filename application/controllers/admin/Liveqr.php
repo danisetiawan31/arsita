@@ -2,52 +2,79 @@
 
 class Liveqr extends CI_Controller
 {
-    protected $db_siap;
     public function __construct()
     {
         parent::__construct();
 
-        // 🔐 CEK LOGIN ADMIN
-        // if (!$this->session->userdata('admin_login')) {
-        //     redirect('admin/login');
-        //     exit;
-        // }
-
         $this->load->library('Signature_lib');
+        $this->load->library('Liveqr_kiosk_auth');
         $this->load->config('qr_config');
         $this->load->database();
-        $this->load->helper('url', 'geo');
-        $this->db_siap = $this->load->database('siap', TRUE);
+        $this->load->helper('url');
         date_default_timezone_set('Asia/Jakarta');
+    }
+
+    private function _authorize_liveqr()
+    {
+        if ($this->session->userdata('login') && $this->session->userdata('admin_login')) {
+            return [
+                'mode'  => 'admin',
+                'label' => (string) ($this->session->userdata('admin_name') ?: 'Admin'),
+            ];
+        }
+
+        $cookieVal = isset($_COOKIE[Liveqr_kiosk_auth::COOKIE_NAME])
+            ? (string) $_COOKIE[Liveqr_kiosk_auth::COOKIE_NAME]
+            : '';
+        if ($cookieVal === '') {
+            return null;
+        }
+
+        $qrSecret = (string) $this->config->item('qr_secret');
+        $parsed = Liveqr_kiosk_auth::verify_cookie_value($cookieVal, $qrSecret);
+        if (!$parsed) {
+            return null;
+        }
+
+        $kiosk = $this->db->get_where('liveqr_kiosks', [
+            'id'        => $parsed['kid'],
+            'is_active' => 1,
+        ])->row();
+
+        if (!$kiosk || !hash_equals(substr((string) $kiosk->key_hash, 0, 16), $parsed['kh'])) {
+            return null;
+        }
+
+        return [
+            'mode'  => 'kiosk',
+            'id'    => (int) $kiosk->id,
+            'label' => (string) $kiosk->name,
+        ];
+    }
+
+    private function _set_kiosk_cookie($value, $expires)
+    {
+        $secure = function_exists('is_https') ? is_https() : (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off');
+        setcookie(Liveqr_kiosk_auth::COOKIE_NAME, $value, [
+            'expires'  => (int) $expires,
+            'path'     => '/',
+            'secure'   => $secure,
+            'httponly' => true,
+            'samesite' => 'Lax',
+        ]);
     }
 
     public function index()
     {
-        // ambil karyawan yg belum punya hash bcrypt
-        $karyawan = $this->db_siap
-            ->select('karyawanid, mpin')
-            ->where('mpin IS NOT NULL')
-            ->where('(pin IS NULL OR pin = "")')
-            ->get('karyawan')
-            ->result();
-
-        foreach ($karyawan as $k) {
-            if (!empty($k->mpin)) {
-                // hash bcrypt untuk autentikasi
-                $bcrypt = password_hash($k->mpin, PASSWORD_DEFAULT);
-
-                // hash SHA256 untuk pencarian cepat
-                $sha_pin = hash('sha256', $k->mpin);
-
-                // update kedua kolom sekaligus
-                $this->db_siap
-                    ->where('karyawanid', $k->karyawanid)
-                    ->update('karyawan', [
-                        'pin' => $bcrypt,
-                        'pin_sha256' => $sha_pin
-                    ]);
-            }
+        $auth = $this->_authorize_liveqr();
+        if (!$auth) {
+            $data['error'] = $this->session->flashdata('liveqr_error');
+            $this->load->view('admin/live_qr_kiosk_login_view', $data);
+            return;
         }
+
+        $data['auth_mode']    = $auth['mode'];
+        $data['display_name'] = $auth['label'];
 
         // ambil lokasi
         $data['locations'] = $this->db
@@ -59,9 +86,66 @@ class Liveqr extends CI_Controller
         $this->load->view('admin/live_qr_view', $data);
     }
 
+    public function kiosk_login()
+    {
+        if (strtoupper((string) $this->input->method()) !== 'POST') {
+            redirect('admin/liveqr');
+            return;
+        }
+
+        $rawKey = trim((string) $this->input->post('kiosk_key', false));
+        if ($rawKey === '') {
+            $this->session->set_flashdata('liveqr_error', 'Kunci kiosk wajib diisi.');
+            redirect('admin/liveqr');
+            return;
+        }
+
+        $keyHash = Liveqr_kiosk_auth::hash_kiosk_key($rawKey);
+        $kiosk = $this->db->get_where('liveqr_kiosks', [
+            'key_hash'  => $keyHash,
+            'is_active' => 1,
+        ])->row();
+
+        if (!$kiosk || !hash_equals((string) $kiosk->key_hash, $keyHash)) {
+            $this->session->set_flashdata('liveqr_error', 'Kunci kiosk tidak valid atau tidak aktif.');
+            redirect('admin/liveqr');
+            return;
+        }
+
+        $exp = time() + Liveqr_kiosk_auth::DEFAULT_TTL_SECONDS;
+        $qrSecret = (string) $this->config->item('qr_secret');
+        $cookieVal = Liveqr_kiosk_auth::issue_cookie_value($kiosk->id, $kiosk->key_hash, $qrSecret, $exp);
+        if ($cookieVal === null) {
+            $this->session->set_flashdata('liveqr_error', 'Konfigurasi kunci layar belum siap.');
+            redirect('admin/liveqr');
+            return;
+        }
+
+        $this->db->where('id', $kiosk->id)->update('liveqr_kiosks', [
+            'last_used_at' => date('Y-m-d H:i:s'),
+        ]);
+        $this->_set_kiosk_cookie($cookieVal, $exp);
+        redirect('admin/liveqr');
+    }
+
+    public function kiosk_logout()
+    {
+        $this->_set_kiosk_cookie('', time() - 3600);
+        redirect('admin/liveqr');
+    }
+
     public function token($location_id = null)
     {
         header('Content-Type: application/json');
+
+        if (!$this->_authorize_liveqr()) {
+            $this->output->set_status_header(401);
+            echo json_encode([
+                'status'  => false,
+                'message' => 'Unauthorized'
+            ]);
+            return;
+        }
 
         if (!$location_id) {
             echo json_encode([
@@ -136,6 +220,15 @@ class Liveqr extends CI_Controller
     public function check_nonce($nonce = null)
     {
         header('Content-Type: application/json');
+
+        if (!$this->_authorize_liveqr()) {
+            $this->output->set_status_header(401);
+            echo json_encode([
+                'status'  => false,
+                'message' => 'Unauthorized'
+            ]);
+            return;
+        }
 
         // nonce kosong → paksa ganti QR
         if (!$nonce) {

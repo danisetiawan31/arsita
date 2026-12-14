@@ -4,14 +4,14 @@
 <head>
     <title>Fake GPS Logs</title>
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
+    <link href="<?= base_url('assets/vendor/select2/select2.min.css') ?>" rel="stylesheet" />
     <link rel="icon" href="<?= base_url('assets/image/favicon.ico') ?>" type="image/x-icon">
     <link rel="shortcut icon" href="<?= base_url('assets/image/favicon.ico') ?>">
-    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
+    <script src="<?= base_url('assets/vendor/jquery/jquery-3.7.1.min.js') ?>"></script>
+    <script src="<?= base_url('assets/vendor/select2/select2.min.js') ?>"></script>
 
     <!-- Font Awesome -->
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" integrity="sha384-PPIZEGYM1v8zp5Py7UjFb79S58UeqCL9pYVnVPURKEqvioPROaVAJKKLzvH2rDnI" crossorigin="anonymous">
     <style>
         :root {
             --coklat-tua: #6f2f10;
@@ -756,15 +756,15 @@
                                         <?php if (!$b->is_active) continue; ?>
                                         <tr>
                                             <td><?= $no++ ?></td>
-                                            <td><span class="fake-name"><?= $blacklist_map[$b->karyawan_id] ?? '-' ?></span></td>
-                                            <td><span class="fake-code"><?= $b->device_id ?></span></td>
-                                            <td><span class="fake-reason"><?= $b->reason ?></span></td>
-                                            <td><span class="fake-provider"><?= strtoupper($b->provider) ?></span></td>
+                                            <td><span class="fake-name"><?= html_escape($blacklist_map[$b->karyawan_id] ?? '-') ?></span></td>
+                                            <td><span class="fake-code"><?= html_escape($b->device_id) ?></span></td>
+                                            <td><span class="fake-reason"><?= html_escape($b->reason) ?></span></td>
+                                            <td><span class="fake-provider"><?= html_escape(strtoupper((string) $b->provider)) ?></span></td>
                                             <td><span class="fake-status active">Aktif</span></td>
                                             <td><?= date('d-m-Y H:i', strtotime($b->created_at)) ?></td>
                                             <td><?= $b->expired_at ? date('d-m-Y H:i', strtotime($b->expired_at)) : '-' ?></td>
                                             <td>
-                                                <button class="btn-unblock" data-id="<?= $b->id ?>">Buka</button>
+                                                <button class="btn-unblock" data-id="<?= (int) $b->id ?>">Buka</button>
                                             </td>
                                         </tr>
                                     <?php endforeach; ?>
@@ -780,8 +780,8 @@
         </div>
 
         <!-- ================= SCRIPTS ================= -->
-        <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
-        <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
+        <script src="<?= base_url('assets/vendor/jquery/jquery-3.7.1.min.js') ?>"></script>
+        <script src="<?= base_url('assets/vendor/select2/select2.min.js') ?>"></script>
         <script>
             $(document).ready(function() {
 
@@ -872,6 +872,15 @@
                 }
 
                 // ===================== UNBLOCK BLACKLIST =====================
+                <?php if (isset($this->security)): ?>
+                $.ajaxPrefilter(function(options) {
+                    if (String(options.type || 'GET').toUpperCase() === 'POST') {
+                        var pair = encodeURIComponent(<?= json_encode($this->security->get_csrf_token_name()) ?>) + '=' + encodeURIComponent(<?= json_encode($this->security->get_csrf_hash()) ?>);
+                        if (!options.data) options.data = pair;
+                        else if (typeof options.data === 'string' && options.data.indexOf(encodeURIComponent(<?= json_encode($this->security->get_csrf_token_name()) ?>) + '=') === -1) options.data += '&' + pair;
+                    }
+                });
+                <?php endif; ?>
                 $(document).on('click', '.btn-unblock', function() {
                     if (!confirm('Yakin ingin membuka blokir?')) return;
 

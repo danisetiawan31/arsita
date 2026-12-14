@@ -1,0 +1,96 @@
+# Windows / XAMPP Apache 2.4 VirtualHost/Include Template (UNCONFIRMED)
+# Status: Apache exact version, PHP execution mode (assumed XAMPP mod_php), and
+# Windows web root path (assumed C:/xampp/htdocs/absen_qr) were NOT confirmed on
+# the production Windows server. Verify all placeholders before deploying.
+#
+# Ensure httpd.conf loads mod_rewrite, mod_headers, mod_authz_core, and PHP module,
+# and sets ServerTokens Prod / ServerSignature Off and disables mod_cgi if unused.
+
+Alias /absen_qr "C:/xampp/htdocs/absen_qr"
+
+<Directory "C:/xampp/htdocs/absen_qr">
+    AllowOverride None
+    AllowOverrideList None
+    Options -Indexes -ExecCGI -Includes +FollowSymLinks
+    Require all granted
+
+    <LimitExcept GET POST PUT DELETE>
+        Require all denied
+    </LimitExcept>
+
+    RemoveHandler .php .phtml .phar .cgi .pl
+    RemoveType .php .phtml .phar
+
+    <FilesMatch "(^\.|\.env|\.git|composer\.(json|lock)|package\.json|phpunit\.xml|^latest_.*\.txt$|\.(?i:zip|sql|md|log|bak|xls|xlsx|php[0-9]?|phtml|phar|phps|cgi|pl|py|rb|sh|bat|cmd|asp|aspx|jsp)|\.user\.ini$)">
+        SetHandler default-handler
+        Require all denied
+    </FilesMatch>
+
+    # PHP execution allowlist: strictly the 4 verified entry points only.
+    # <If> evaluates after <FilesMatch> and checks the resolved filesystem path (REQUEST_FILENAME).
+    # NOTE: If Windows Apache uses FastCGI (mod_fcgid) instead of mod_php, replace
+    # SetHandler application/x-httpd-php with your FcgidWrapper/SetHandler fcgid-script
+    # directive here and set upload limits in php.ini.
+    <FilesMatch "^(?i:index\.php)$">
+        <If "%{REQUEST_FILENAME} =~ m#^C:/xampp/htdocs/absen_qr(?:/client_web/api/download-slip(?:-pns|-thl)?)?/index\.php$#i">
+            SetHandler application/x-httpd-php
+            Require all granted
+            <IfModule mod_php7.c>
+                php_value upload_max_filesize 10M
+                php_value post_max_size 10M
+                php_value max_execution_time 60
+                php_value max_input_time 60
+            </IfModule>
+        </If>
+    </FilesMatch>
+
+    <IfModule mod_headers.c>
+        Header always set X-Frame-Options "SAMEORIGIN"
+        Header always set X-Content-Type-Options "nosniff"
+        Header always set X-XSS-Protection "1; mode=block"
+        Header always set Referrer-Policy "strict-origin-when-cross-origin"
+        Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains" env=HTTPS
+        Header always set Content-Security-Policy-Report-Only "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; font-src 'self' data: https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; img-src 'self' data: blob:; connect-src 'self'; form-action 'self'; frame-ancestors 'self'"
+    </IfModule>
+
+    RewriteEngine On
+    RewriteBase /absen_qr/
+
+    RewriteCond %{HTTP:Authorization} ^(.*)
+    RewriteRule .* - [E=HTTP_AUTHORIZATION:%1]
+
+    RewriteRule ^(application|system|vendor|tests|database|\.claude|\.agents|uploads/slipgaji)(/|$) - [F,L,NC]
+    RewriteRule ^(.*/)?latest_[^/]*\.txt$ - [F,L,NC]
+    RewriteRule \.(zip|sql|md|log|bak|xls|xlsx)$ - [F,L,NC]
+
+    RewriteCond %{QUERY_STRING} (\<|%3C).*script [NC,OR]
+    RewriteCond %{QUERY_STRING} (union.*select|select.*from|insert.*into|drop.*table|update.*set) [NC,OR]
+    RewriteCond %{QUERY_STRING} (base64_encode|benchmark|sleep\() [NC]
+    RewriteRule .* - [F,L]
+
+    RewriteRule ^client_web/(.*)$ client_web/$1 [L]
+
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteRule ^(.*)$ index.php/$1 [L]
+</Directory>
+
+<DirectoryMatch "^C:/xampp/htdocs/absen_qr/(?i:application|system|vendor|tests|database|\.claude|\.agents|uploads/slipgaji)(/|$)">
+    AllowOverride None
+    Options -Indexes -ExecCGI -Includes
+    Require all denied
+</DirectoryMatch>
+
+<LocationMatch "^/absen_qr/(?i:application|system|vendor|tests|database|\.claude|\.agents|uploads/slipgaji)(/|$)">
+    Require all denied
+</LocationMatch>
+
+<DirectoryMatch "^C:/xampp/htdocs/absen_qr/(?i:uploads|assets)(/|$)">
+    AllowOverride None
+    Options -Indexes -ExecCGI -Includes
+    RemoveHandler .php .phtml .phar .cgi .pl
+    SetHandler default-handler
+    <IfModule mod_php7.c>
+        php_flag engine off
+    </IfModule>
+</DirectoryMatch>

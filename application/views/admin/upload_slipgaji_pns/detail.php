@@ -13,10 +13,10 @@ $error_message   = $this->session->flashdata('error') ?: $this->session->flashda
     <link rel="shortcut icon" href="<?= base_url('assets/image/favicon.ico') ?>">
 
     <!-- CSS Libraries -->
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
-    <link rel="stylesheet" href="https://cdn.datatables.net/1.13.6/css/dataTables.bootstrap5.min.css">
+    <link href="<?= base_url('assets/vendor/bootstrap/bootstrap.min.css') ?>" rel="stylesheet">
+    <link href="<?= base_url('assets/vendor/select2/select2.min.css') ?>" rel="stylesheet" />
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" integrity="sha384-PPIZEGYM1v8zp5Py7UjFb79S58UeqCL9pYVnVPURKEqvioPROaVAJKKLzvH2rDnI" crossorigin="anonymous">
+    <link rel="stylesheet" href="<?= base_url('assets/vendor/datatables/dataTables.bootstrap5.min.css') ?>">
 
     <style>
         :root {
@@ -482,22 +482,28 @@ $error_message   = $this->session->flashdata('error') ?: $this->session->flashda
     </div>
 
     <!-- JS Libraries -->
-    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
-    <script src="https://cdn.datatables.net/1.13.6/js/jquery.dataTables.min.js"></script>
-    <script src="https://cdn.datatables.net/1.13.6/js/dataTables.bootstrap5.min.js"></script>
+    <script src="<?= base_url('assets/vendor/jquery/jquery-3.7.1.min.js') ?>"></script>
+    <script src="<?= base_url('assets/vendor/bootstrap/bootstrap.bundle.min.js') ?>"></script>
+    <script src="<?= base_url('assets/vendor/select2/select2.min.js') ?>"></script>
+    <script src="<?= base_url('assets/vendor/sweetalert2/sweetalert2.all.min.js') ?>"></script>
+    <script src="<?= base_url('assets/vendor/datatables/dataTables.min.js') ?>"></script>
+    <script src="<?= base_url('assets/vendor/datatables/dataTables.bootstrap5.min.js') ?>"></script>
 
     <script>
         $(document).ready(function() {
-            var idData = "<?= isset($iddata) ? $iddata : $this->uri->segment(4); ?>";
+            var idData = <?= json_encode((string) (isset($iddata) ? $iddata : $this->uri->segment(4)), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?>;
+
+        function escapeHtmlText(str) {
+            return String(str).replace(/[&<>"']/g, function(ch) {
+                return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch];
+            });
+        }
 
         // Helper fungsi untuk format rupiah/angka agar rapi
         function formatRupiah(val) {
             if (val === null || val === undefined || val === '') return 'Rp 0';
             var num = parseFloat(val);
-            if (isNaN(num)) return val;
+            if (isNaN(num)) return escapeHtmlText(val);
             return 'Rp ' + num.toLocaleString('id-ID');
         }
 
@@ -527,15 +533,15 @@ $error_message   = $this->session->flashdata('error') ?: $this->session->flashda
                         return meta.row + 1; // 1. No
                     }
                 },
-                { "data": "nama_asli", "defaultContent": "-" },             // 2. Nama Pegawai
-                { "data": "jabatan", "defaultContent": "-" },          // 3. Jabatan
-                { "data": "nip", "defaultContent": "-" },       // 6. Keterangan
-                { "data": "pendidikan", "defaultContent": "-" },              // 7. TMT
-                { "data": "tgl_perhitungan", "defaultContent": "-" },              // 7. TMT
-                { "data": "tahun", "defaultContent": "-" },            // 8. Tahun
-                { "data": "bulan", "defaultContent": "-" },            // 9. Bulan
-                { "data": "golongan", "defaultContent": "-" },            // 11. Koding
-                { "data": "grade", "defaultContent": "-" },         // 13. Insentif
+                { "data": "nama_asli", "defaultContent": "-", "render": $.fn.dataTable.render.text() },             // 2. Nama Pegawai
+                { "data": "jabatan", "defaultContent": "-", "render": $.fn.dataTable.render.text() },          // 3. Jabatan
+                { "data": "nip", "defaultContent": "-", "render": $.fn.dataTable.render.text() },       // 6. Keterangan
+                { "data": "pendidikan", "defaultContent": "-", "render": $.fn.dataTable.render.text() },              // 7. TMT
+                { "data": "tgl_perhitungan", "defaultContent": "-", "render": $.fn.dataTable.render.text() },              // 7. TMT
+                { "data": "tahun", "defaultContent": "-", "render": $.fn.dataTable.render.text() },            // 8. Tahun
+                { "data": "bulan", "defaultContent": "-", "render": $.fn.dataTable.render.text() },            // 9. Bulan
+                { "data": "golongan", "defaultContent": "-", "render": $.fn.dataTable.render.text() },            // 11. Koding
+                { "data": "grade", "defaultContent": "-", "render": $.fn.dataTable.render.text() },         // 13. Insentif
                 { "data": "gaji_pokok", "render": formatRupiah },       // 14. Gapok P3K
                 { "data": "tunjangan_istri_suami", "render": formatRupiah },      // 15. Uang Makan
                 { "data": "tunjangan_anak", "render": formatRupiah },    // 17. Tunjangan BPJS Kes
@@ -560,12 +566,13 @@ $error_message   = $this->session->flashdata('error') ?: $this->session->flashda
                     "className": "text-center",
                     "orderable": false,
                     "render": function (data, type, row) {
-                        return '<a href="<?= site_url('admin/upload_slipgaji_pns/delete/'); ?>' + row.id + '" class="btn btn-sm btn-danger btn-delete-slip"><i class="fa-solid fa-trash"></i></a> <a href="<?= site_url('admin/upload_slipgaji_pns/pdf_pns/'); ?>' + row.id + '" class="btn btn-sm btn-danger btn-pdf-slip" target="_blank"><i class="fa-solid fa-file-pdf"></i></a>';
+                        var safeId = parseInt(row.id, 10) || 0;
+                        return '<a href="<?= site_url('admin/upload_slipgaji_pns/delete/'); ?>' + safeId + '" class="btn btn-sm btn-danger btn-delete-slip"><i class="fa-solid fa-trash"></i></a> <a href="<?= site_url('admin/upload_slipgaji_pns/pdf_pns/'); ?>' + safeId + '" class="btn btn-sm btn-danger btn-pdf-slip" target="_blank"><i class="fa-solid fa-file-pdf"></i></a>';
                     }
                 }
             ],
             "language": {
-                "url": "https://cdn.datatables.net/plug-ins/1.13.6/i18n/id.json"
+                "url": "<?= base_url('assets/vendor/datatables/id.json') ?>"
             }
         });    
         
@@ -622,7 +629,16 @@ $error_message   = $this->session->flashdata('error') ?: $this->session->flashda
                             customClass: { popup: 'swal-user-management' },
                             didOpen: function() { Swal.showLoading(); }
                         });
-                        window.location.href = deleteUrl;
+                        var form = document.createElement('form');
+                        form.method = 'POST';
+                        form.action = deleteUrl;
+                        var csrf = document.createElement('input');
+                        csrf.type = 'hidden';
+                        csrf.name = "<?= $this->security->get_csrf_token_name(); ?>";
+                        csrf.value = "<?= $this->security->get_csrf_hash(); ?>";
+                        form.appendChild(csrf);
+                        document.body.appendChild(form);
+                        form.submit();
                     }
                 });
             });

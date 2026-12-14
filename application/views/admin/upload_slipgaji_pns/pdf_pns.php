@@ -11,10 +11,10 @@ date_default_timezone_set('Asia/Jakarta');
 use Dompdf\Dompdf;
 use Dompdf\Options;
 
-$nama = htmlspecialchars($slip->nama_asli ?? '');
-$nip = htmlspecialchars($slip->nip ?? '');
-$jabatan = htmlspecialchars($slip->jabatan ?? '');
-$golongan = htmlspecialchars($slip->golongan ?? '-');
+$nama = htmlspecialchars((string) ($slip->nama_asli ?? ''), ENT_QUOTES, 'UTF-8');
+$nip = htmlspecialchars((string) ($slip->nip ?? ''), ENT_QUOTES, 'UTF-8');
+$jabatan = htmlspecialchars((string) ($slip->jabatan ?? ''), ENT_QUOTES, 'UTF-8');
+$golongan = htmlspecialchars((string) ($slip->golongan ?? '-'), ENT_QUOTES, 'UTF-8');
 
 function rupiah($value)
 {
@@ -887,7 +887,7 @@ $html = ob_get_clean();
 
 $options = new Options();
 
-$options->set('isRemoteEnabled', true);
+$options->set('isRemoteEnabled', false);
 $options->set('isHtml5ParserEnabled', true);
 $options->set('defaultFont', 'DejaVu Sans');
 

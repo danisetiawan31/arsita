@@ -3,6 +3,131 @@ defined('BASEPATH') OR exit('No direct script access allowed');
 
 class Payroll extends CI_Controller {
 
+    /**
+     * Issues a short-lived signed download URL for the authenticated employee's salary slip.
+     */
+    public function slip_ticket()
+    {
+        $this->output->set_content_type('application/json', 'utf-8')
+            ->set_header('Cache-Control: no-store, private');
+
+        if (strtoupper((string) $this->input->method()) !== 'POST') {
+            return $this->ticket_error('Gunakan metode POST.', 405);
+        }
+
+        $this->load->library('Jwt_lib');
+        $this->load->library('Employee_auth');
+        $this->load->library('Slip_signature');
+        $this->load->database();
+        $this->load->helper('url');
+        $dbSiap = $this->load->database('siap', TRUE);
+
+        $employee = $this->authenticate_employee($dbSiap);
+        if (!$employee) {
+            return;
+        }
+
+        $input = json_decode((string) $this->input->raw_input_stream, true);
+        if (!is_array($input)) {
+            $input = [];
+        }
+        $periode = isset($input['periode']) ? trim((string) $input['periode']) : trim((string) $this->input->post('periode', true));
+        if (!preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $periode)) {
+            return $this->ticket_error('Format periode tidak valid (YYYY-MM).', 400);
+        }
+
+        $nip = trim((string) ($employee['nip'] ?? ''));
+        if ($nip === '') {
+            return $this->ticket_error('NIP pegawai belum tersedia.', 400);
+        }
+
+        if ((int) ($employee['slip_verified'] ?? 0) !== 1) {
+            return $this->ticket_error('Perubahan NIP atau status pegawai Anda memerlukan verifikasi admin sebelum mengunduh slip gaji.', 403);
+        }
+
+        $statusRaw = trim((string) ($employee['status_pegawai'] ?? ''));
+        if ($statusRaw === '') {
+            $statusRaw = trim((string) ($employee['jenispegawai'] ?? ''));
+        }
+        $slipType = Slip_signature::normalize_type($statusRaw);
+        if ($slipType === null) {
+            return $this->ticket_error('Slip gaji tidak tersedia untuk jenis pegawai ini.', 403);
+        }
+
+        $exp = time() + Slip_signature::DEFAULT_TTL_SECONDS;
+        $sig = Slip_signature::sign($slipType, $nip, $periode, $exp);
+        if ($sig === null) {
+            log_message('error', 'SLIP_SECRET_KEY belum dikonfigurasi dengan benar.');
+            return $this->ticket_error('Layanan slip gaji belum siap.', 503);
+        }
+
+        $endpointMap = [
+            'pns' => 'client_web/api/download-slip-pns/index.php',
+            'blu' => 'client_web/api/download-slip/index.php',
+            'thl' => 'client_web/api/download-slip-thl/index.php',
+        ];
+        $url = base_url($endpointMap[$slipType]) . '?' . http_build_query([
+            'nip'     => $nip,
+            'periode' => $periode,
+            'exp'     => $exp,
+            'sig'     => $sig,
+        ]);
+
+        $ip = is_object($this->input) && method_exists($this->input, 'ip_address')
+            ? (string) $this->input->ip_address()
+            : '-';
+        log_message('info', sprintf(
+            'Slip ticket issued karyawan_id=%d type=%s periode=%s ip=%s',
+            (int) $employee['karyawanid'],
+            $slipType,
+            $periode,
+            $ip
+        ));
+
+        return $this->output->set_status_header(200)->set_output(json_encode([
+            'status'  => true,
+            'type'    => $slipType,
+            'periode' => $periode,
+            'exp'     => $exp,
+            'url'     => $url,
+        ]));
+    }
+
+    private function authenticate_employee($dbSiap)
+    {
+        $auth = $this->employee_auth->authenticate($this, $dbSiap);
+        if (empty($auth['ok'])) {
+            $this->ticket_error($auth['message'] ?? 'Sesi tidak valid. Silakan login kembali.', (int) ($auth['http'] ?? 401));
+            return null;
+        }
+
+        if (!method_exists($dbSiap, 'field_exists') || !$dbSiap->field_exists('slip_verified', 'karyawan')) {
+            $this->ticket_error('Skema verifikasi slip gaji belum tersedia. Hubungi IT.', 503);
+            return null;
+        }
+
+        $empRow = $dbSiap
+            ->select('karyawanid, nip, status_pegawai, jenispegawai, st_aktif, slip_verified')
+            ->get_where('karyawan', ['karyawanid' => (int) $auth['user']['karyawan_id']], 1);
+        $employee = $empRow ? $empRow->row_array() : null;
+        if (!$employee || (string) $employee['st_aktif'] !== '1') {
+            $this->ticket_error('Akun pegawai tidak aktif.', 403);
+            return null;
+        }
+
+        return $employee;
+    }
+
+    private function ticket_error($message, $status = 400)
+    {
+        return $this->output
+            ->set_status_header($status)
+            ->set_output(json_encode([
+                'status'  => false,
+                'message' => $message,
+            ]));
+    }
+
     public function download_slip() {
         // 1. Cek Autentikasi User
         $id_user = $this->session->userdata('user_id');

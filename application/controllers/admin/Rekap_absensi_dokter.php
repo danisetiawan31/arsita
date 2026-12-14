@@ -131,8 +131,7 @@ class Rekap_absensi_dokter extends CI_Controller
         try {
             $this->load->library('doctor_attendance_excel');
             $workbook = $this->doctor_attendance_excel->create($mode, $report);
-            if (!class_exists('ZipArchive')) PHPExcel_Settings::setZipClass(PHPExcel_Settings::PCLZIP);
-            $writer = PHPExcel_IOFactory::createWriter($workbook, 'Excel2007');
+            $writer = \PhpOffice\PhpSpreadsheet\IOFactory::createWriter($workbook, 'Xlsx');
             $writer->setPreCalculateFormulas(false);
             ob_clean();
             $writer->save('php://output');

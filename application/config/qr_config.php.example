@@ -2,6 +2,8 @@
 defined('BASEPATH') OR exit('No direct script access allowed');
 
 $config['qr_secret'] = 'CHANGE_ME_64_RANDOM_HEX_CHARS';
+$config['jwt_secret'] = 'CHANGE_ME_JWT_64_RANDOM_HEX_CHARS';
+$config['pin_pepper'] = 'CHANGE_ME_PIN_PEPPER_64_RANDOM_HEX_CHARS';
 $config['qr_ttl_seconds'] = 23; // token valid seconds
 $config['qr_allowed_drift_seconds'] = 5; // tolerance
 $config['qr_logo'] = defined('FCPATH') ? FCPATH . 'assets/image/logo-kemenkes.png' : 'assets/image/logo-kemenkes.png';

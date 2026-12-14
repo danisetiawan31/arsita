@@ -27,8 +27,12 @@ services:
       DB_HOST: db
       DB_USER: absen
       DB_PASSWORD: ${DB_PASSWORD:-absen_local}
+      CI_ENV: development
       QR_SECRET: ${QR_SECRET:-local-development-only-qr-secret}
+      JWT_SECRET: ${JWT_SECRET:-local-development-only-jwt-secret}
+      PIN_PEPPER: ${PIN_PEPPER:-local-development-only-pin-pepper}
       SIMRS_ACCESS_SECRET: ${SIMRS_ACCESS_SECRET:-local-development-only-simrs-access-secret}
+      SLIP_SECRET_KEY: ${SLIP_SECRET_KEY:-local-development-only-slip-secret}
     # Only the folders the app needs. The project root is never mounted.
     volumes:
       - ../../index.php:/var/www/html/index.php:ro

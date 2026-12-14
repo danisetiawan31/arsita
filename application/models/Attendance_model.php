@@ -86,6 +86,34 @@ class Attendance_model extends CI_Model
         return ['status' => true];
     }
 
+    /**
+     * Atomically claims the QR nonce before saving attendance in a single transaction.
+     */
+    public function insert_qr_attendance_with_nonce($user_id, $event_id, $status, array $meta, $scanned_at, $nonce)
+    {
+        if (!$this->db->trans_begin()) {
+            return ['status' => false, 'message' => 'Gagal memulai transaksi presensi.'];
+        }
+
+        if (!$this->mark_nonce_used($nonce)) {
+            $this->db->trans_rollback();
+            return ['status' => false, 'message' => 'QR sudah digunakan'];
+        }
+
+        $saved = $this->insert_qr_attendance($user_id, $event_id, $status, $meta, $scanned_at);
+        if (empty($saved['status']) || $this->db->trans_status() === false) {
+            $this->db->trans_rollback();
+            return !empty($saved['message']) ? $saved : ['status' => false, 'message' => 'Gagal menyimpan presensi. Silakan scan ulang.'];
+        }
+
+        if (!$this->db->trans_commit()) {
+            $this->db->trans_rollback();
+            return ['status' => false, 'message' => 'Gagal menyimpan presensi. Silakan scan ulang.'];
+        }
+
+        return ['status' => true];
+    }
+
     private function attendance_time($value)
     {
         if (!is_string($value)) return null;

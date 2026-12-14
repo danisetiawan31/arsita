@@ -33,6 +33,7 @@
 !/uploads/slipgaji/
 /uploads/slipgaji/*
 !/uploads/slipgaji/.gitkeep
+!/uploads/slipgaji/.htaccess
 *.xls
 *.xlsx
 *.csv
