@@ -17,6 +17,8 @@ ARSITA: a hospital staff attendance system (QR + GPS) on CodeIgniter 3, extended
 ## Commands
 
 ```bash
+docker compose -f .agents/docker/compose.yaml up -d --build   # http://localhost:8088, see .agents/docker/README.md
+docker compose -f .agents/docker/compose.yaml logs -f php
 php -l path/to/file.php                                   # syntax check
 php tests/simrs_access/run.php                            # core SIMRS access suite
 php tests/simrs_access/<name>.test.php                    # one PHP suite
@@ -34,9 +36,12 @@ Known failures:
 
 `*_browser_smoke.cjs` files need prepared fixtures and overwrite the committed screenshots.
 
-## Live systems
+## Live systems and Docker
 
-- `config.php`, `database.php`, `client_web/js/app.js`, `app_tracking.js` and `scan.html` point at the production URL or a LAN database. Do not run the app as it stands for local development.
+- `config.php`, `database.php`, `client_web/js/app.js`, `app_tracking.js` and `scan.html` point at the production URL or a LAN database. Run the app locally only through the Docker setup in `.agents/docker/`, never as it stands.
+- Docker overrides these from `.agents/docker/`: `php/` (config, database) and `nginx/default.conf` (URL rewrite, PHP allowlist). A new direct PHP entry point must be added to that allowlist; a new top-level or `application/` folder to `compose.yaml`.
+- A file with a copy in `.agents/changes/` runs from that copy in Docker.
+- The local schema (`.agents/docker/db/`) was rebuilt from the code. A query using a new table or column needs it added there, then `down -v`.
 - The server is Windows: match filename case exactly, because other systems are case-sensitive.
 - Schema changes for the server are written as SQL files (`database/`, `application/migrations/sql/`) and applied by hand. CI migrations are not used.
 

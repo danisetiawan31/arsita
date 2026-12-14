@@ -1,0 +1,5 @@
+# Local secrets: the HTTPS private key and password overrides.
+docker/lan/certs/
+docker/.env
+# The root .gitignore skips .env.*; this template holds only local defaults.
+!docker/.env.example

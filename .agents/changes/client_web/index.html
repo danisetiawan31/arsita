@@ -1,0 +1,271 @@
+<!doctype html>
+<html>
+
+<head>
+    <meta charset="utf-8">
+    <script src="js/platform-gate.js"></script>
+    <title>ARSITA | RSUP Dr. Sitanala</title>
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <link rel="icon" href="../../absen_qr/assets/image/favicon.ico" type="image/x-icon">
+    <link rel="shortcut icon" href="../../absen_qr/assets/image/favicon.ico" type="image/x-icon">
+    <link rel="stylesheet" href="css/style.css">
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <script src="js/app.js?v=20261015_2"></script>
+
+    <style>
+        body {
+            margin: 0;
+            font-family: Inter, system-ui, Arial;
+            position: relative;
+
+            background-image: url('../../absen_qr/assets/image/bg-arsita.jpg');
+            background-repeat: no-repeat;
+            background-size: cover;      /* ini kunci */
+            background-position: center; /* biar fokus tengah */
+
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+        }
+
+        .header-app {
+            position: absolute;
+            top: 15px;
+            text-align: center;
+            font-size: 18px;
+            font-weight: 800;
+            color: #1e3a8a;
+            letter-spacing: .5px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .logo-app {
+            width: 100px;
+            height: auto;
+            margin-top: 10px;
+            margin-bottom: 5px;
+        }
+
+        .card {
+            width: 320px;
+            background: rgba(255, 255, 255, 0.25); /* transparan */
+            backdrop-filter: blur(10px);           /* efek kaca */
+            -webkit-backdrop-filter: blur(10px);   /* safari support */
+
+            border-radius: 30px;
+            padding: 22px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.15);
+            text-align: center;
+            margin-top: 60px;
+
+            border: 1px solid rgba(255, 255, 255, 0.3); /* biar keliatan glass */
+        }
+
+        h2 {
+            margin: 0 0 12px;
+            font-size: 20px;
+            color: #222;
+        }
+
+        #pinDisplay {
+            width: 100%;
+            height: 48px;
+            border-radius: 10px;
+            border: 1px solid #e6e9ef;
+            background: #f7f9fc;
+            font-size: 26px;
+            letter-spacing: 10px;
+            text-align: center;
+            margin-bottom: 14px;
+            padding-top: 6px;
+            box-sizing: border-box;
+        }
+
+        .keypad {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+        }
+
+        .key {
+            background: #fff;
+            border: 1px solid #e0e6f0;
+            border-radius: 10px;
+            padding: 14px 0;
+            font-size: 20px;
+            font-weight: 600;
+            color: #111;
+            cursor: pointer;
+            user-select: none;
+        }
+
+        .key:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 18px rgba(16, 24, 40, 0.06);
+        }
+
+        /* Loader card */
+        #loaderCard {
+            display: none;
+            margin-bottom: 12px;
+        }
+
+        #loaderCard div {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #2563eb;
+            border-radius: 50%;
+            width: 30px;
+            height: 30px;
+            margin: 0 auto;
+            animation: spin 1s linear infinite;
+        }
+
+        #loaderCard span {
+            display: block;
+            margin-top: 6px;
+            font-size: 14px;
+            color: #2563eb;
+        }
+
+        @keyframes spin {
+            0% {
+                transform: rotate(0deg);
+            }
+
+            100% {
+                transform: rotate(360deg);
+            }
+        }
+
+        /* container judul */
+        .title-wrap {
+            margin-bottom: 10px;
+        }
+
+        /* box ARSITA */
+        .badge-arsita {
+            display: inline-block;
+            /* background: #8B5E3C; */
+            background: linear-gradient(135deg, #8B5E3C, #A47148);
+            color: #fff;
+            font-weight: 700;
+            font-size: 36px;
+            padding: 1px 20px;
+            border-radius: 999px;
+            letter-spacing: 2.5px;
+        }
+
+        /* subtitle */
+        .subtitle {
+            margin-top: 6px;
+            font-size: 14px;
+            color: #555;
+        }
+
+        /* teks PIN */
+        h3 {
+            margin-top: 10px;
+            font-size: 16px;
+            color: #222;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="header-app">
+        <img src="../../absen_qr/assets/image/logo-arsita.png" alt="logo" class="logo-app">
+        <!-- <div>ARSITA - RSUP Dr. Sitanala</div> -->
+    </div>
+
+    <div class="card">
+        <!-- <h2>ARSITA - RSUP Dr. Sitanala</h2> -->
+         <div class="title-wrap">
+            <span class="badge-arsita">ARSITA</span>
+            <div class="subtitle">Absensi Pegawai RSUP Dr. Sitanala</div>
+        </div>
+
+        <h3>Masukkan PIN</h3>
+        <input id="pinDisplay" type="password" disabled>
+
+        <div id="loaderCard">
+            <div></div>
+            <span>Memproses...</span>
+        </div>
+
+        <div class="keypad">
+            <div class="key" onclick="press('1')">1</div>
+            <div class="key" onclick="press('2')">2</div>
+            <div class="key" onclick="press('3')">3</div>
+            <div class="key" onclick="press('4')">4</div>
+            <div class="key" onclick="press('5')">5</div>
+            <div class="key" onclick="press('6')">6</div>
+            <div class="key" onclick="press('7')">7</div>
+            <div class="key" onclick="press('8')">8</div>
+            <div class="key" onclick="press('9')">9</div>
+            <div class="key" onclick="backspace()">⌫</div>
+            <div class="key" onclick="press('0')">0</div>
+            <div class="key" onclick="clearPIN()">C</div>
+        </div>
+    </div>
+
+    <script>
+        let pin = '';
+        const MAX = 6;
+        const display = document.getElementById('pinDisplay');
+        const loader = document.getElementById('loaderCard');
+
+        function vibrate() {
+            if (navigator.vibrate) navigator.vibrate(50);
+        }
+
+        function update() { display.value = '*'.repeat(pin.length); }
+
+        function press(n) {
+            if (pin.length < MAX) {
+                pin += n;
+                update();
+                vibrate();
+            }
+
+            if (pin.length === MAX) {
+                setTimeout(() => submitPIN(), 50); // beri sedikit delay biar loader muncul
+            }
+        }
+
+        function backspace() { pin = pin.slice(0, -1); update(); vibrate(); }
+        function clearPIN() { pin = ''; update(); vibrate(); }
+
+        function showCardLoader() { loader.style.display = 'block'; }
+        function hideCardLoader() { loader.style.display = 'none'; }
+
+        async function submitPIN() {
+            if (pin.length < 6) {
+                Swal.fire({
+                    icon: "warning",
+                    title: "PIN Tidak Valid",
+                    text: "PIN minimal 6 digit",
+                    confirmButtonText: "OK"
+                });
+                return;
+            }
+
+            showCardLoader();
+
+            // beri waktu supaya loader sempat muncul
+            setTimeout(async () => {
+                try {
+                    await login_pin(pin);
+                } finally {
+                    hideCardLoader();
+                }
+            }, 50);
+        }
+
+    </script>
+</body>
+
+</html>

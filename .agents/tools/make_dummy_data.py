@@ -1,0 +1,387 @@
+"""Builds fake local data: the SQL to load and an Excel list of the logins.
+
+Run from the project root (needs only Docker):
+    docker run --rm -v "$PWD/.agents:/work" python:3.13-alpine sh -c \
+        "pip install -q openpyxl bcrypt && python /work/tools/make_dummy_data.py"
+
+Writes docker/db/05-dummy-data.sql and local-accounts.xlsx. Dates are relative
+to the day it runs. Every name and number here is invented.
+"""
+import datetime as dt
+import hashlib
+import json
+import pathlib
+import random
+
+import bcrypt
+from openpyxl import Workbook
+from openpyxl.styles import Alignment, Font, PatternFill
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+random.seed(42)
+TODAY = (dt.datetime.now(dt.timezone.utc) + dt.timedelta(hours=7)).date()  # WIB
+BASE_URL = "http://localhost:8088"
+
+sql = []
+
+
+def q(value):
+    if value is None:
+        return "NULL"
+    if isinstance(value, (int, float)):
+        return str(value)
+    return "'" + str(value).replace("\\", "\\\\").replace("'", "''") + "'"
+
+
+def insert(table, rows):
+    if not rows:
+        return
+    cols = list(rows[0])
+    for i in range(0, len(rows), 200):
+        values = ",\n".join("(" + ",".join(q(r[c]) for c in cols) + ")" for r in rows[i:i + 200])
+        sql.append(f"INSERT INTO {table} ({','.join(cols)}) VALUES\n{values};")
+
+
+def bc(secret):
+    return bcrypt.hashpw(secret.encode(), bcrypt.gensalt(10)).decode().replace("$2b$", "$2y$", 1)
+
+
+def at(day, hhmm, jitter=(0, 0)):
+    h, m = map(int, hhmm.split(":"))
+    t = dt.datetime.combine(day, dt.time(h, m)) + dt.timedelta(minutes=random.randint(*jitter), seconds=random.randint(0, 59))
+    return t
+
+
+def fmt(t):
+    return t.strftime("%Y-%m-%d %H:%M:%S")
+
+
+def weekdays(days_back, newest=1):
+    for n in range(days_back, newest - 1, -1):
+        day = TODAY - dt.timedelta(days=n)
+        if day.weekday() < 5:
+            yield day
+
+
+# ---------------------------------------------------------------- reference data
+# divisi: id -> (name, shift1, shift2, shift3, friday)
+DIVISI = {
+    1: ("Poli Umum", "07:30-16:00", None, None, "07:30-16:30"),
+    2: ("Rawat Inap", "07:30-14:30", "14:00-21:30", "21:00-07:30", None),
+    101: ("IGD", "07:00-14:00", "14:00-21:00", "21:00-07:00", None),
+    102: ("Farmasi", "07:30-16:00", "13:00-21:00", None, "07:30-16:30"),
+    103: ("Laboratorium", "07:30-16:00", None, None, "07:30-16:30"),
+    104: ("Radiologi", "07:30-16:00", None, None, "07:30-16:30"),
+    105: ("Tata Usaha", "07:30-16:00", None, None, "07:30-16:30"),
+    106: ("SDM", "07:30-16:00", None, None, "07:30-16:30"),
+}
+TIPE = {1: "Dokter", 2: "Perawat", 3: "Staf", 4: "Farmasi", 5: "Analis"}
+FIRST = ["Andi", "Budi", "Citra", "Dewi", "Eka", "Fajar", "Gita", "Hadi", "Indah", "Joko", "Kartika", "Lukman",
+         "Maya", "Nanda", "Oki", "Putri", "Rizky", "Sari", "Teguh", "Utami", "Vina", "Wahyu", "Yudi", "Zahra"]
+LAST = ["Pratama", "Lestari", "Saputra", "Wulandari", "Nugroho", "Permata", "Hidayat", "Anggraini",
+        "Setiawan", "Maharani", "Firmansyah", "Puspita"]
+STATUS = ["PNS"] * 10 + ["PPPK"] * 8 + ["BLU"] * 10 + ["THL"] * 8 + ["CPNS", "MOU", "OUTSOURCING", "MAGANG"]
+
+# ---------------------------------------------------------------- employees
+IDS = range(101, 141)
+INACTIVE = {138, 139}
+DEVICE_LOCKED = {131, 132, 133, 134, 135, 136}
+MAPPED = {101, 102, 103, 104, 105, 106, 110}   # doctors already linked to SIMRS
+BYPASS_QR = {104, 105}                          # linked doctors allowed password-only
+
+employees = []
+names = random.sample([f"{f} {l}" for f in FIRST for l in LAST], len(IDS))
+statuses = random.sample(STATUS, len(IDS))
+for index, (kid, name, status) in enumerate(zip(IDS, names, statuses)):
+    doctor = kid <= 110
+    tipe = 1 if doctor else [2, 2, 3, 4, 5][index % 5]
+    divisi = [1, 2, 101][index % 3] if tipe in (1, 2) else {3: [105, 106][index % 2], 4: 102, 5: [103, 104][index % 2]}[tipe]
+    employees.append({
+        "id": kid, "name": f"dr. {name}" if doctor else name, "plain": name, "tipe": tipe, "divisi": divisi,
+        "status": status, "pin": f"2{kid:05d}", "nip": f"999{kid:015d}", "nik": f"99{kid:014d}",
+        "gender": "L" if index % 2 == 0 else "P", "active": 0 if kid in INACTIVE else 1,
+        "locked": kid in DEVICE_LOCKED, "simrs": kid if kid in MAPPED else None,
+        "bypass": 1 if kid in BYPASS_QR else None,
+    })
+
+# ---------------------------------------------------------------- admin accounts
+# (id, username, password, full name, role, linked employee)
+ADMINS = [
+    (101, "admin2", "admin2123", "Admin Dua", "admin", 119),
+    (102, "admin_sdm", "adminsdm123", "Admin SDM", "admin", 120),
+    (103, "petugas", "petugas123", "Petugas Satu", "user", 121),
+    (104, "petugas2", "petugas2123", "Petugas Dua", "user", 122),
+    (105, "approver2", "approver2123", "Kepala Ruangan", "approver_simrs", 112),
+]
+
+# ---------------------------------------------------------------- db_karyawan_qr
+sql.append("-- Generated by .agents/tools/make_dummy_data.py. All data is invented.\n"
+           "-- Running it again replaces only these dummy rows.\n")
+sql.append("USE db_karyawan_qr;\nSTART TRANSACTION;")
+for table, column in (("karyawan", "karyawanid"), ("divisi", "divisiid")):
+    sql.append(f"DELETE FROM {table} WHERE {column} BETWEEN 101 AND 140;")
+sql.append("DELETE FROM tipe_pegawai WHERE tipe_pegawai_id IN (4,5);")
+for table in ("payroll_pns", "payroll_p3k", "payroll_thl"):
+    sql.append(f"DELETE FROM {table} WHERE id >= 101 AND nip LIKE '999000000000%';")
+insert("divisi", [dict(divisiid=k, namadiv=v[0], st_aktif=1, shift1=v[1], shift2=v[2], shift3=v[3], jumat=v[4])
+                  for k, v in DIVISI.items() if k >= 101])
+insert("tipe_pegawai", [dict(tipe_pegawai_id=k, ket_tipe_pegawai=v) for k, v in TIPE.items() if k >= 4])
+insert("karyawan", [dict(
+    karyawanid=e["id"], nip=e["nip"], nik=e["nik"], nama=e["name"], nama_asli=e["plain"], divisiid=e["divisi"],
+    jabatan=("Dokter Umum" if e["tipe"] == 1 else TIPE[e["tipe"]]), status_pegawai=e["status"],
+    jenispegawai=e["status"], tipe_pegawai_id=e["tipe"], st_aktif=e["active"], pin=bc(e["pin"]),
+    pin_sha256=hashlib.sha256(e["pin"].encode()).hexdigest(), mpin=e["pin"],
+    email=f"karyawan{e['id']}@contoh.invalid", telpon=f"0800000{e['id']:04d}",
+    tgllahir=str(dt.date(1975 + e["id"] % 25, 1 + e["id"] % 12, 1 + e["id"] % 27)), jeniskelamin=e["gender"],
+    PEGAWAI_ID_SIMRS=e["simrs"], ST_AKSES_SIMRS=e["bypass"],
+    keterangan_nonaktif=None if e["active"] else "Kontrak selesai",
+    tgl_nonaktif=None if e["active"] else str(TODAY - dt.timedelta(days=45)),
+) for e in employees])
+# The two accounts from the base seed also need this to download slips.
+sql.append("UPDATE karyawan SET jenispegawai = status_pegawai WHERE jenispegawai IS NULL;")
+
+# Salary slips for the last six months. The web app picks the table by status:
+# PNS/PPPK -> payroll_pns, BLU -> payroll_p3k, THL -> payroll_thl.
+slips = {"payroll_pns": [], "payroll_p3k": [], "payroll_thl": []}
+table_for = {"PNS": "payroll_pns", "PPPK": "payroll_pns", "BLU": "payroll_p3k", "THL": "payroll_thl"}
+slip_id = {t: 101 for t in slips}
+for back in range(6):
+    month = (TODAY.year * 12 + TODAY.month - 1) - back
+    day = dt.date(month // 12, month % 12 + 1, 1)
+    for e in employees:
+        table = table_for.get(e["status"])
+        if not table or not e["active"]:
+            continue
+        base = 3_000_000 + (e["id"] % 7) * 250_000
+        row = dict(id=slip_id[table], nip=e["nip"], jabatan=TIPE[e["tipe"]], tgl_perhitungan=str(day),
+                   tahun=str(day.year), bulan=str(day.month), golongan="III/a", grade="7")
+        if table == "payroll_pns":
+            row.update(nama_karyawan=e["name"], gaji_pokok=base, tunjangan_istri_suami=base // 10,
+                       tunjangan_anak=base // 50, tunjangan_umum=185_000, tunjangan_fungsional=500_000,
+                       tunjangan_kompetensi=0, pembulatan=0, tunjangan_beras=72_000, tunj_pajak_penghasilan=0,
+                       uang_makan=700_000, remunerasi=2_000_000, pajak_remunerasi=100_000, sewa_lahan=0,
+                       p_umakan=0, bpjs=base // 100, bpjs_kel=0, srd=0, p_peng=0, iuran=50_000)
+        else:
+            bruto = base + 700_000 + 72_000
+            cut = base // 20
+            row.update(pendidikan="S1", insentif=500_000, gapok_p3k=base, uang_makan=700_000,
+                       tunjangan_beras=72_000, bruto=bruto, total_potongan=cut,
+                       pendapatan_setelah_potongan=bruto - cut, pajak=50_000, netto=bruto - cut - 50_000,
+                       take_home_pay=bruto - cut - 50_000)
+        slips[table].append(row)
+        slip_id[table] += 1
+for table, rows in slips.items():
+    insert(table, rows)
+sql.append("COMMIT;")
+
+# ---------------------------------------------------------------- db_absen_qr
+sql.append("\nUSE db_absen_qr;")
+# Databases created before this column was in the schema.
+sql.append("ALTER TABLE fake_gps_blacklist ADD COLUMN IF NOT EXISTS expired_at DATETIME NULL;")
+sql.append("START TRANSACTION;")
+for table in ("attendance", "user_devices", "cuti", "jadwal_kerja", "jadwal_override", "fake_gps_logs",
+              "fake_gps_blacklist", "tracking_logs", "simrs_access_logs", "simrs_active_sessions",
+              "simrs_access_manual_requests"):
+    sql.append(f"DELETE FROM {table} WHERE karyawan_id BETWEEN 101 AND 140;")
+sql.append("DELETE FROM users WHERE id BETWEEN 101 AND 110;")
+sql.append("DELETE FROM tipe_pegawai WHERE tipe_pegawai_id IN (4,5);")
+insert("tipe_pegawai", [dict(tipe_pegawai_id=k, ket_tipe_pegawai=v) for k, v in TIPE.items() if k >= 4])
+insert("users", [dict(id=i, username=u, password=bc(p), fullname=n, role=r, karyawan_id=k, mfa_enabled=0)
+                 for i, u, p, n, r, k in ADMINS])
+insert("user_devices", [dict(karyawan_id=e["id"], device_id=f"dummy-device-{e['id']}", user_agent="Dummy Phone",
+                             ip="192.0.2.10", last_seen=fmt(at(TODAY - dt.timedelta(days=1), "07:20")))
+                        for e in employees if e["locked"]])
+
+# Leave requests
+leave, approved_days = [], {}
+for n in range(30):
+    e = random.choice([x for x in employees if x["active"]])
+    start = TODAY + dt.timedelta(days=random.randint(-50, 20))
+    end = start + dt.timedelta(days=random.randint(0, 3))
+    state = "Menunggu" if start > TODAY else random.choice(["Disetujui", "Disetujui", "Disetujui", "Ditolak"])
+    kind = random.choice(["Tahunan", "Tahunan", "Sakit", "Izin", "Dinas Luar", "Melahirkan" if e["gender"] == "P" else "Umroh"])
+    leave.append(dict(karyawan_id=e["id"], tipe_cuti=kind, tgl_mulai=str(start), tgl_selesai=str(end),
+                      alasan=f"Data uji: {kind.lower()}", status=state,
+                      alasan_ditolak="Jadwal penuh" if state == "Ditolak" else None,
+                      created_at=fmt(at(min(start - dt.timedelta(days=5), TODAY), "09:00", (0, 240)))))
+    if state == "Disetujui":
+        approved_days.setdefault(e["id"], set()).update(start + dt.timedelta(days=i) for i in range((end - start).days + 1))
+insert("cuti", leave)
+
+# Attendance for about two months, up to yesterday so today's scan starts clean.
+attendance = []
+for e in employees:
+    if not e["active"]:
+        continue
+    for day in weekdays(60):
+        if day in approved_days.get(e["id"], ()) or random.random() < 0.07:
+            continue
+        d = DIVISI[e["divisi"]]
+        span = d[4] if day.weekday() == 4 and d[4] else d[1]
+        start, end = span.split("-")
+        came = at(day, start, (-20, 25))
+        left = at(day, end, (-5, 50))
+        manual = random.random() < 0.03
+        for state, when in (("masuk", came), ("pulang", left)):
+            if state == "pulang" and random.random() < 0.02:
+                continue  # forgot to check out
+            attendance.append(dict(
+                karyawan_id=e["id"], event_id=None if manual else "loc_1", scanned_at=fmt(when),
+                meta=json.dumps({"dummy": True}), status=state, type="manual" if manual else "auto",
+                reason="Lupa membawa ponsel" if manual else None))
+insert("attendance", attendance)
+
+# Work schedule for the shift divisions, this month and next
+schedule = []
+first = TODAY.replace(day=1)
+for e in employees:
+    d = DIVISI[e["divisi"]]
+    if not e["active"] or not d[2]:
+        continue
+    for n in range(45):
+        day = first + dt.timedelta(days=n)
+        shift = [1, 1, 2, 2, 3, 3, 0, 0][(n + e["id"]) % 8]
+        if not shift or not d[shift]:
+            continue
+        start, end = d[shift].split("-")
+        schedule.append(dict(karyawan_id=e["id"], divisi_id=e["divisi"], tanggal=str(day), shift=str(shift),
+                             jam_masuk=start, jam_pulang=end, created_by=1, created_at=fmt(at(first, "08:00"))))
+insert("jadwal_kerja", schedule)
+insert("jadwal_override", [dict(karyawan_id=e["id"], tanggal=str(TODAY + dt.timedelta(days=n + 1)),
+                                jam_masuk=None if n % 2 else "09:00", jam_pulang=None if n % 2 else "17:00",
+                                is_libur=n % 2, keterangan="Data uji")
+                           for n, e in enumerate(random.sample(employees[:30], 6))])
+
+# Fake GPS detections and location trail
+gps = []
+for e in random.sample(employees[:30], 5):
+    for n in range(random.randint(1, 3)):
+        gps.append(dict(karyawan_id=e["id"], device_id=f"dummy-device-{e['id']}", score=random.randint(1, 4),
+                        reasons="accuracy_poor", lat=-6.16404223, lng=106.63626194, accuracy=80, provider="network",
+                        ip_address="192.0.2.20", user_agent="Dummy Phone",
+                        created_at=fmt(at(TODAY - dt.timedelta(days=random.randint(1, 30)), "07:30", (0, 60)))))
+insert("fake_gps_logs", gps)
+insert("fake_gps_blacklist", [dict(karyawan_id=136, device_id="dummy-device-136", total_score=6,
+                                   reason="speed_jump,invalid_provider", lat=-6.2, lng=106.8, accuracy=2,
+                                   provider="mock", is_active=1, created_at=fmt(at(TODAY - dt.timedelta(days=3), "07:40")),
+                                   updated_at=None, expired_at=fmt(at(TODAY + dt.timedelta(days=4), "07:40")))])
+insert("tracking_logs", [dict(karyawan_id=131, lat=-6.16404223 + n / 10000, lng=106.63626194 + n / 10000,
+                              accuracy=15, created_at=fmt(at(TODAY - dt.timedelta(days=1), "08:00") + dt.timedelta(minutes=10 * n)))
+                         for n in range(12)])
+
+# SIMRS sign-in history for linked doctors
+MODULES = {1: "Rawat Jalan", 101: "Rawat Inap", 102: "IGD"}
+logs, sessions, manual_requests = [], [], []
+for e in employees:
+    if not e["simrs"]:
+        continue
+    for day in weekdays(45):
+        if random.random() < 0.15:
+            continue
+        method = "password" if e["bypass"] else random.choices(["qr", "manual"], [9, 1])[0]
+        modul = [1, 101, 102][e["id"] % 3]
+        ref = hashlib.sha256(f"{e['id']}-{day}".encode()).hexdigest()
+        login = at(day, "07:45", (0, 40))
+        logout = at(day, "15:30", (0, 60))
+        account = dict(login_ref=ref, karyawan_id=e["id"], pegawai_id_simrs=e["simrs"], simrs_user_id=e["simrs"],
+                       modul_id=modul, nama_modul=MODULES[modul], unit_id=1, nama_unit="Poliklinik",
+                       ruang_id=1, nama_ruang="Poli Umum")
+        sessions.append(dict(account, login_method=method, status="closed", active_slot=None, client_ip="192.0.2.30",
+                             client_user_agent="Dummy PC", logged_in_at=fmt(login), last_seen_at=fmt(logout),
+                             expires_at=fmt(login + dt.timedelta(hours=9)), logout_at=fmt(logout),
+                             logout_reason=random.choice(["logout_manual", "logout_manual", "timeout", "pindah_pc"])))
+        names_ = dict(nama_user=f"dokter{e['id']}", nama_dokter=e["name"])
+        if method == "qr":
+            logs.append(dict(account, **names_, location_id=10, nama_lokasi="Lokasi SIMRS Lokal",
+                             ip_address="192.0.2.30", login_at=fmt(login)))
+        elif method == "manual":
+            manual_requests.append(dict(account, **names_, reason="Ponsel tertinggal", status="consumed",
+                                        requested_at=fmt(login - dt.timedelta(minutes=8)),
+                                        request_expires_at=fmt(login + dt.timedelta(minutes=2)),
+                                        decided_by_user_id=1, decided_by_name="Admin Lokal",
+                                        decided_at=fmt(login - dt.timedelta(minutes=4)), consumed_at=fmt(login)))
+insert("simrs_active_sessions", sessions)
+insert("simrs_access_logs", logs)
+insert("simrs_access_manual_requests", manual_requests)
+sql.append("COMMIT;")
+
+# ---------------------------------------------------------------- db_simrs
+sql.append("\nUSE db_simrs;\nSTART TRANSACTION;")
+sql.append("DELETE FROM m_app_user WHERE PEGAWAI_ID BETWEEN 101 AND 140;")
+sql.append("DELETE FROM m_pegawai WHERE PEGAWAI_ID BETWEEN 101 AND 140;")
+sql.append("DELETE FROM m_app_modul WHERE MODUL_ID IN (101,102);")
+insert("m_app_modul", [dict(MODUL_ID=k, NAMA_MODUL=v) for k, v in MODULES.items() if k >= 101])
+# Doctor 109 has no SIMRS record; 107 and 108 match by NIK but are not linked yet.
+doctors = [e for e in employees if e["tipe"] == 1 and e["id"] != 109]
+insert("m_pegawai", [dict(PEGAWAI_ID=e["id"], NIK=e["nik"], NIP=e["nip"], NAMA_PEGAWAI=e["name"], AKTIF=1,
+                          TIPE_PEGAWAI_ID=1, SIP=f"SIP/{e['id']}/UJI") for e in doctors])
+insert("m_app_user", [dict(USER_ID=e["id"] + extra * 100, NAMA_USER=f"dokter{e['id']}" + ("_igd" if extra else ""),
+                           PEGAWAI_ID=e["id"], MODUL_ID=102 if extra else [1, 101, 102][e["id"] % 3],
+                           UNIT_ID=1, RUANG_ID=1)
+                      for e in doctors for extra in ((0, 1) if e["id"] % 4 == 0 else (0,))])
+sql.append("COMMIT;")
+
+(ROOT / "docker" / "db" / "05-dummy-data.sql").write_text("\n".join(sql) + "\n", encoding="utf-8")
+
+# ---------------------------------------------------------------- Excel
+FONT = "Arial"
+book = Workbook()
+
+
+def sheet(ws, title, headers, rows, widths):
+    ws.title = title
+    ws.append(headers)
+    for row in rows:
+        ws.append(row)
+    for cells in ws.iter_rows():
+        for cell in cells:
+            cell.font = Font(name=FONT, bold=cell.row == 1, color="FFFFFF" if cell.row == 1 else "000000")
+            cell.alignment = Alignment(vertical="top", wrap_text=True)
+            if cell.row == 1:
+                cell.fill = PatternFill("solid", fgColor="1F4E78")
+    for letter, width in zip("ABCDEFGHIJKLMN", widths):
+        ws.column_dimensions[letter].width = width
+    ws.freeze_panes = "B2"
+    ws.auto_filter.ref = ws.dimensions
+
+
+ROLE = {"admin": "Administrator", "user": "User (petugas)", "approver_simrs": "SIMRS approver"}
+accounts = [("admin", "admin123", "Admin Lokal", "admin"), ("approver", "approver123", "Penyetuju Lokal", "approver_simrs")]
+accounts += [(u, p, n, r) for _, u, p, n, r, _ in ADMINS]
+sheet(book.active, "Admin accounts", ["Username", "Password", "Full name", "Role", "Login page"],
+      [[u, p, n, ROLE[r], f"{BASE_URL}/"] for u, p, n, r in accounts], [14, 16, 20, 18, 30])
+
+rows = [
+    [1, "dr. Contoh Satu", "900000000000000001", "123456", "PNS", "Dokter", "Poli Umum", "Yes", "No", "Linked, QR required", ""],
+    [2, "Contoh Dua", "900000000000000002", "654321", "BLU", "Perawat", "Rawat Inap", "Yes", "No", "", ""],
+]
+for e in employees:
+    simrs = ""
+    if e["tipe"] == 1:
+        simrs = ("Linked, password only" if e["bypass"] else "Linked, QR required") if e["simrs"] else (
+            "No SIMRS record" if e["id"] == 109 else "Not linked yet")
+    note = "Reset in admin Device menu before logging in" if e["locked"] else ""
+    if not e["active"]:
+        note = "Inactive employee"
+    if e["id"] == 136:
+        note += "; blocked for fake GPS"
+    rows.append([e["id"], e["name"], e["nip"], e["pin"], e["status"], TIPE[e["tipe"]], DIVISI[e["divisi"]][0],
+                 "Yes" if e["active"] else "No", "Yes" if e["locked"] else "No", simrs, note])
+sheet(book.create_sheet(), "Employees",
+      ["ID", "Name", "NIP", "PIN", "Status", "Type", "Division", "Active", "Device locked", "SIMRS", "Note"],
+      rows, [6, 26, 22, 10, 14, 10, 14, 8, 14, 22, 46])
+
+about = [
+    ["What", "Fake accounts for the local Docker setup only. They do not exist on any server."],
+    ["Employee login", f"{BASE_URL}/client_web/ with the PIN. The first login binds that browser to the employee."],
+    ["iPhone/iPad only", "The employee app blocks Android and desktop. On a computer, use developer tools device emulation with an iPhone preset."],
+    ["Admin login", f"{BASE_URL}/ with username and password, then OTP."],
+    ["OTP", "First admin login shows a QR to scan with an authenticator app (needs internet for the image)."],
+    ["Changed a password?", "This file is not updated when you change logins in the app."],
+    ["Generated", f"{TODAY:%Y-%m-%d} by .agents/tools/make_dummy_data.py"],
+]
+sheet(book.create_sheet(), "How to log in", ["Topic", "Detail"], about, [22, 90])
+book.save(ROOT / "local-accounts.xlsx")
+
+print(f"employees={len(employees)} admins={len(ADMINS)} attendance={len(attendance)} leave={len(leave)} "
+      f"schedule={len(schedule)} simrs_sessions={len(sessions)} slips={sum(map(len, slips.values()))}")
