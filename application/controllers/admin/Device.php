@@ -70,7 +70,13 @@ class Device extends CI_Controller
 
     public function reset($karyawanId)
     {
+        if (strtoupper((string) $this->input->method(true)) !== 'POST') {
+            show_error('Method Not Allowed', 405);
+            return;
+        }
+
         $this->Device_model->delete_by_karyawan($karyawanId);
+        $this->Karyawan_model->clear_token($karyawanId);
         $this->session->set_flashdata('success', 'Device berhasil direset');
         redirect('admin/device');
     }

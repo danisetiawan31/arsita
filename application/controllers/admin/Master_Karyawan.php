@@ -16,6 +16,7 @@ class Master_Karyawan extends CI_Controller
 
         $this->load->library('pagination');
         $this->load->model('master/Karyawan_model', 'Karyawan_model');
+        $this->load->model('Karyawan_model', 'Auth_karyawan_model');
 
         $this->db_siap  = $this->load->database('siap', true);
         $this->db_absen = $this->load->database('default', true);
@@ -112,14 +113,29 @@ class Master_Karyawan extends CI_Controller
         $this->load->view('admin/master/karyawan/index', $data);
     }
 
+    private function whitelist_karyawan_post(array $raw)
+    {
+        $allowedFields = [
+            'nama', 'nama_asli', 'tgllahir', 'jeniskelamin', 'email', 'telpon',
+            'jabatan', 'nip', 'divisiid', 'status_pegawai', 'tipe_pegawai_id',
+            'mpin', 'st_aktif', 'keterangan_nonaktif', 'tgl_nonaktif',
+        ];
+        $filtered = [];
+        foreach ($allowedFields as $field) {
+            if (array_key_exists($field, $raw)) {
+                $filtered[$field] = $raw[$field];
+            }
+        }
+        return $filtered;
+    }
+
     public function tambah()
     {
         if (!$this->input->post()) {
             return;
         }
 
-        $data = $this->input->post();
-        unset($data['karyawanid']);
+        $data = $this->whitelist_karyawan_post((array) $this->input->post());
 
         // =========================
         // VALIDASI MPIN
@@ -181,10 +197,22 @@ class Master_Karyawan extends CI_Controller
         }
 
         // =========================
-        // PIN
+        // PIN (Decision D8: keep mpin; write bcrypt + peppered HMAC)
         // =========================
         $data['pin'] = password_hash($data['mpin'], PASSWORD_DEFAULT);
-        $data['pin_sha256'] = hash('sha256', $data['mpin']);
+        $pinHmac = $this->Auth_karyawan_model->pin_hmac($data['mpin']);
+        if ($pinHmac !== null && $this->Auth_karyawan_model->has_pin_hmac_column()) {
+            $data['pin_hmac'] = $pinHmac;
+            $data['pin_sha256'] = null;
+        } else {
+            $data['pin_sha256'] = hash('sha256', $data['mpin']);
+        }
+
+        if ($this->db_siap->field_exists('slip_verified', 'karyawan')) {
+            $data['slip_verified'] = 1;
+            $data['slip_verified_at'] = date('Y-m-d H:i:s');
+            $data['slip_verified_by'] = (int) ($this->session->userdata('admin_id') ?: 0);
+        }
 
         $insert = $this->Karyawan_model->insert($data);
 
@@ -218,7 +246,7 @@ class Master_Karyawan extends CI_Controller
             return;
         }
 
-        $data = $this->input->post();
+        $data = $this->whitelist_karyawan_post((array) $this->input->post());
 
         // =========================
         // VALIDASI STATUS PEGAWAI
@@ -256,7 +284,13 @@ class Master_Karyawan extends CI_Controller
             }
 
             $data['pin'] = password_hash($data['mpin'], PASSWORD_DEFAULT);
-            $data['pin_sha256'] = hash('sha256', $data['mpin']);
+            $pinHmac = $this->Auth_karyawan_model->pin_hmac($data['mpin']);
+            if ($pinHmac !== null && $this->Auth_karyawan_model->has_pin_hmac_column()) {
+                $data['pin_hmac'] = $pinHmac;
+                $data['pin_sha256'] = null;
+            } else {
+                $data['pin_sha256'] = hash('sha256', $data['mpin']);
+            }
         } else {
             // MPIN lama tidak diubah jika kolom MPIN dikosongkan.
             unset($data['mpin']);
@@ -291,6 +325,12 @@ class Master_Karyawan extends CI_Controller
         // =========================
         // UPDATE
         // =========================
+        if ($this->db_siap->field_exists('slip_verified', 'karyawan')) {
+            $data['slip_verified'] = 1;
+            $data['slip_verified_at'] = date('Y-m-d H:i:s');
+            $data['slip_verified_by'] = (int) ($this->session->userdata('admin_id') ?: 0);
+        }
+
         $update = $this->Karyawan_model->update($id, $data);
 
         if (!$update) {
@@ -335,8 +375,42 @@ class Master_Karyawan extends CI_Controller
         return $tipePegawaiId;
     }
 
+    public function verify_slip($id)
+    {
+        if (strtoupper((string) $this->input->method(true)) !== 'POST') {
+            show_error('Method Not Allowed', 405);
+            return;
+        }
+
+        $karyawanId = (int) $id;
+        if ($karyawanId <= 0) {
+            $this->session->set_flashdata('error', 'Pegawai tidak valid.');
+            redirect('admin/master_karyawan');
+            return;
+        }
+
+        if (!$this->db_siap->field_exists('slip_verified', 'karyawan')) {
+            $this->session->set_flashdata('error', 'Kolom slip_verified belum tersedia.');
+            redirect('admin/master_karyawan');
+            return;
+        }
+
+        $ok = $this->Karyawan_model->update($karyawanId, [
+            'slip_verified'    => 1,
+            'slip_verified_at' => date('Y-m-d H:i:s'),
+            'slip_verified_by' => (int) ($this->session->userdata('admin_id') ?: 0),
+        ]);
+        $this->session->set_flashdata($ok ? 'success' : 'error', $ok ? 'Identitas slip gaji pegawai berhasil diverifikasi.' : 'Gagal memverifikasi pegawai.');
+        redirect('admin/master_karyawan');
+    }
+
     public function hapus($id)
     {
+        if (strtoupper((string) $this->input->method(true)) !== 'POST') {
+            show_error('Method Not Allowed', 405);
+            return;
+        }
+
         // Soft delete: data tetap tersimpan, hanya dinonaktifkan.
         $pegawai = $this->Karyawan_model->get_by_id($id);
 
@@ -372,6 +446,11 @@ class Master_Karyawan extends CI_Controller
 
     public function delete_permanent($id)
     {
+        if (strtoupper((string) $this->input->method(true)) !== 'POST') {
+            show_error('Method Not Allowed', 405);
+            return;
+        }
+
         $pegawai = $this->Karyawan_model->get_by_id($id);
 
         if (!$pegawai) {

@@ -20,15 +20,15 @@ if (empty($error_message)) {
     <link rel="icon" href="<?= base_url('assets/image/favicon.ico') ?>" type="image/x-icon">
     <link rel="shortcut icon" href="<?= base_url('assets/image/favicon.ico') ?>">
 
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
+    <link href="<?= base_url('assets/vendor/bootstrap/bootstrap.min.css') ?>" rel="stylesheet">
+    <link href="<?= base_url('assets/vendor/select2/select2.min.css') ?>" rel="stylesheet" />
 
     <!-- Font Awesome -->
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" integrity="sha384-PPIZEGYM1v8zp5Py7UjFb79S58UeqCL9pYVnVPURKEqvioPROaVAJKKLzvH2rDnI" crossorigin="anonymous">
 </head>
-<script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+<script src="<?= base_url('assets/vendor/jquery/jquery-3.7.1.min.js') ?>"></script>
+<script src="<?= base_url('assets/vendor/select2/select2.min.js') ?>"></script>
+<script src="<?= base_url('assets/vendor/sweetalert2/sweetalert2.all.min.js') ?>"></script>
 
 <style>
     :root {
@@ -758,19 +758,26 @@ if (empty($error_message)) {
                                             <?php if ($u['id'] != 1): ?>
                                                 <button
                                                     class="btn btn-warning btn-sm btn-edit"
-                                                    data-id="<?= $u['id'] ?>"
-                                                    data-karyawan_id="<?= $u['karyawan_id'] ?>"
-                                                    data-username="<?= $u['username'] ?>"
-                                                    data-fullname="<?= $u['fullname'] ?>"
-                                                    data-role="<?= $u['role'] ?>">
+                                                    data-id="<?= (int) $u['id'] ?>"
+                                                    data-karyawan_id="<?= (int) $u['karyawan_id'] ?>"
+                                                    data-username="<?= htmlspecialchars((string) $u['username'], ENT_QUOTES, 'UTF-8') ?>"
+                                                    data-fullname="<?= htmlspecialchars((string) $u['fullname'], ENT_QUOTES, 'UTF-8') ?>"
+                                                    data-role="<?= htmlspecialchars((string) $u['role'], ENT_QUOTES, 'UTF-8') ?>">
                                                     Edit
                                                 </button>
 
-                                                <a href="<?= base_url('index.php/admin/users/delete/' . $u['id']) ?>"
+                                                <a href="<?= base_url('index.php/admin/users/delete/' . (int) $u['id']) ?>"
                                                     class="btn btn-danger btn-sm btn-delete-user"
                                                     data-username="<?= htmlspecialchars($u['username']) ?>">
                                                     Hapus
                                                 </a>
+
+                                                <form method="post" action="<?= base_url('index.php/admin/users/issue_mfa/' . (int) $u['id']) ?>" class="d-inline" onsubmit="return confirm('Terbitkan ulang kode aktivasi MFA untuk user ini? MFA lama akan direset.');">
+                                                    <?php if (isset($this->security)): ?>
+                                                        <input type="hidden" name="<?= htmlspecialchars($this->security->get_csrf_token_name(), ENT_QUOTES, 'UTF-8') ?>" value="<?= htmlspecialchars($this->security->get_csrf_hash(), ENT_QUOTES, 'UTF-8') ?>">
+                                                    <?php endif; ?>
+                                                    <button type="submit" class="btn btn-outline-secondary btn-sm">Reset MFA</button>
+                                                </form>
                                             <?php endif ?>
                                         </div>
                                     </td>
@@ -801,6 +808,9 @@ if (empty($error_message)) {
             <div class="modal-content">
 
                 <form method="post" action="<?= base_url('index.php/admin/users/add') ?>">
+                    <?php if (isset($this->security)): ?>
+                        <input type="hidden" name="<?= htmlspecialchars($this->security->get_csrf_token_name(), ENT_QUOTES, 'UTF-8') ?>" value="<?= htmlspecialchars($this->security->get_csrf_hash(), ENT_QUOTES, 'UTF-8') ?>">
+                    <?php endif; ?>
                     <div class="modal-header">
                         <h5 class="modal-title">Tambah User</h5>
                         <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
@@ -858,6 +868,9 @@ if (empty($error_message)) {
             <div class="modal-content">
 
                 <form method="post" id="editForm">
+                    <?php if (isset($this->security)): ?>
+                        <input type="hidden" name="<?= htmlspecialchars($this->security->get_csrf_token_name(), ENT_QUOTES, 'UTF-8') ?>" value="<?= htmlspecialchars($this->security->get_csrf_hash(), ENT_QUOTES, 'UTF-8') ?>">
+                    <?php endif; ?>
                     <div class="modal-header">
                         <h5 class="modal-title">Edit User</h5>
                         <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
@@ -910,7 +923,7 @@ if (empty($error_message)) {
         </div>
     </div>
 
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="<?= base_url('assets/vendor/bootstrap/bootstrap.bundle.min.js') ?>"></script>
 
     <script>
         $(document).ready(function() {
@@ -925,8 +938,24 @@ if (empty($error_message)) {
                 JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT
             ) ?>;
 
+            var mfaNotice = <?= json_encode(
+                $this->session->flashdata('mfa_enroll_notice') ?: null,
+                JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT
+            ) ?>;
+
             // Notifikasi hasil proses dari controller.
-            if (successMessage) {
+            if (mfaNotice && mfaNotice.token) {
+                Swal.fire({
+                    icon: 'info',
+                    title: 'Kode Aktivasi MFA (Sekali Pakai)',
+                    text: 'Username: ' + String(mfaNotice.username || '') + ' | Kode Aktivasi (24 jam): ' + String(mfaNotice.token),
+                    confirmButtonText: 'Sudah Dicatat',
+                    confirmButtonColor: '#8a3f1b',
+                    customClass: {
+                        popup: 'swal-user-management'
+                    }
+                });
+            } else if (successMessage) {
                 Swal.fire({
                     icon: 'success',
                     title: 'Berhasil',
@@ -994,7 +1023,18 @@ if (empty($error_message)) {
                         }
                     });
 
-                    window.location.href = deleteUrl;
+                    var form = document.createElement('form');
+                    form.method = 'POST';
+                    form.action = deleteUrl;
+                    <?php if (isset($this->security)): ?>
+                    var csrfInput = document.createElement('input');
+                    csrfInput.type = 'hidden';
+                    csrfInput.name = <?= json_encode($this->security->get_csrf_token_name(), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?>;
+                    csrfInput.value = <?= json_encode($this->security->get_csrf_hash(), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?>;
+                    form.appendChild(csrfInput);
+                    <?php endif; ?>
+                    document.body.appendChild(form);
+                    form.submit();
                 });
             });
 

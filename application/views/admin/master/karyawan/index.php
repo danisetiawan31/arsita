@@ -21,15 +21,15 @@ if (!function_exists('e_master_karyawan')) {
     <link rel="shortcut icon" href="<?= base_url('assets/image/favicon.ico') ?>">
 
     <!-- Select2 -->
-    <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet">
-    <script src="https://cdn.jsdelivr.net/npm/jquery@3.7.1/dist/jquery.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
+    <link href="<?= base_url('assets/vendor/select2/select2.min.css') ?>" rel="stylesheet">
+    <script src="<?= base_url('assets/vendor/jquery/jquery-3.7.1.min.js') ?>"></script>
+    <script src="<?= base_url('assets/vendor/select2/select2.min.js') ?>"></script>
 
     <!-- SweetAlert2 -->
-    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <script src="<?= base_url('assets/vendor/sweetalert2/sweetalert2.all.min.js') ?>"></script>
 
     <!-- Font Awesome -->
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" integrity="sha384-PPIZEGYM1v8zp5Py7UjFb79S58UeqCL9pYVnVPURKEqvioPROaVAJKKLzvH2rDnI" crossorigin="anonymous">
 
     <style>
         :root {
@@ -1158,8 +1158,7 @@ if (!function_exists('e_master_karyawan')) {
                                         <span class="badge badge-status">
                                             <i class="fa-solid fa-lock"></i>
                                             <?php
-                                            $mpin = isset($pegawai->mpin) ? (string) $pegawai->mpin : '';
-                                            echo $mpin !== '' ? e_master_karyawan(substr($mpin, 0, 2) . '****') : '-';
+                                            echo !empty($pegawai->has_pin) ? 'Tersimpan' : '-';
                                             ?>
                                         </span>
                                     </td>
@@ -1216,6 +1215,15 @@ if (!function_exists('e_master_karyawan')) {
                                                 <i class="fa-solid fa-pen"></i>
                                             </button>
 
+                                            <?php if (isset($pegawai->slip_verified) && (int) $pegawai->slip_verified !== 1): ?>
+                                                <button type="button"
+                                                    class="btn-icon"
+                                                    title="Verifikasi identitas slip gaji"
+                                                    onclick="verifySlipKaryawan(<?= (int) $pegawai->karyawanid ?>)">
+                                                    <i class="fa-solid fa-file-circle-check"></i>
+                                                </button>
+                                            <?php endif; ?>
+
                                             <?php if ((int) $pegawai->st_aktif === 0): ?>
                                                 <button type="button"
                                                     class="btn-icon danger"
@@ -1268,6 +1276,9 @@ if (!function_exists('e_master_karyawan')) {
                 <?php endif; ?>
 
                 <form method="post" id="formKaryawan">
+                    <?php if (isset($this->security)): ?>
+                        <input type="hidden" name="<?= htmlspecialchars($this->security->get_csrf_token_name(), ENT_QUOTES, 'UTF-8') ?>" value="<?= htmlspecialchars($this->security->get_csrf_hash(), ENT_QUOTES, 'UTF-8') ?>">
+                    <?php endif; ?>
                     <input type="hidden" name="karyawanid" id="karyawanid">
 
                     <div class="form-grid">
@@ -1502,8 +1513,8 @@ if (!function_exists('e_master_karyawan')) {
             $('#mpin').val('');
             $('#mpin_hint').show();
 
-            if (data.mpin) {
-                $('#mpin_info').text('MPIN saat ini: ' + String(data.mpin).substring(0, 2) + '****');
+            if (Number(data.has_pin) === 1) {
+                $('#mpin_info').text('PIN saat ini: Tersimpan');
             } else {
                 $('#mpin_info').text('');
             }
@@ -1527,6 +1538,21 @@ if (!function_exists('e_master_karyawan')) {
             if (event.target && event.target.id === 'modalKaryawan') {
                 closeModal();
             }
+        }
+
+        function submitKaryawanPostAction(url) {
+            var form = document.createElement('form');
+            form.method = 'POST';
+            form.action = url;
+            <?php if (isset($this->security)): ?>
+            var csrfInput = document.createElement('input');
+            csrfInput.type = 'hidden';
+            csrfInput.name = <?= json_encode($this->security->get_csrf_token_name(), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?>;
+            csrfInput.value = <?= json_encode($this->security->get_csrf_hash(), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?>;
+            form.appendChild(csrfInput);
+            <?php endif; ?>
+            document.body.appendChild(form);
+            form.submit();
         }
 
         function hapusKaryawan(id) {
@@ -1556,10 +1582,13 @@ if (!function_exists('e_master_karyawan')) {
                         }
                     });
 
-                    window.location.href =
-                        "<?= site_url('admin/master_karyawan/hapus/') ?>" + id;
+                    submitKaryawanPostAction("<?= site_url('admin/master_karyawan/hapus/') ?>" + id);
                 }
             });
+        }
+
+        function verifySlipKaryawan(id) {
+            submitKaryawanPostAction("<?= site_url('admin/master_karyawan/verify_slip/') ?>" + id);
         }
 
         function deletePermanent(id) {
@@ -1589,8 +1618,7 @@ if (!function_exists('e_master_karyawan')) {
                         }
                     });
 
-                    window.location.href =
-                        "<?= site_url('admin/master_karyawan/delete_permanent/') ?>" + id;
+                    submitKaryawanPostAction("<?= site_url('admin/master_karyawan/delete_permanent/') ?>" + id);
                 }
             });
         }

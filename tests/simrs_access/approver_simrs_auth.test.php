@@ -46,7 +46,11 @@ class ApproverSession {
         if (is_array($name)) $this->values = array_merge($this->values, $name);
         else $this->values[$name] = $value;
     }
-    public function unset_userdata($name) { unset($this->values[$name]); }
+    public function unset_userdata($name) {
+        foreach ((array) $name as $key) {
+            unset($this->values[$key]);
+        }
+    }
     public function sess_destroy() { $this->destroyed = true; $this->values = array(); }
     public function sess_regenerate($destroy = false) { $this->regenerated++; }
     public function set_flashdata($name, $value) { $this->flash[$name] = $value; }
@@ -241,12 +245,21 @@ approver_redirect(function () use ($login) { $login->index(); }, 'admin/dashboar
 approver_redirect(function () use ($login) { $login->logout(); }, 'admin/login', 'restricted logout returns to login');
 approver_check($fixture->session->destroyed, 'restricted logout clears session');
 
-// First MFA setup uses the same restricted privileges and a token accepted by the guard.
+// First MFA setup uses the same restricted privileges, requires a valid activation token (F6), and issues a session-backed token accepted by the guard.
 $fixture = approver_fixture('approver_simrs', array('tmp_setup_mfa' => 17));
 $fixture->db->user->mfa_enabled = 0; $fixture->db->user->mfa_secret = '';
+$fixture->db->user->mfa_enroll_token_hash = hash('sha256', 'SYNTHETICTOKEN');
+$fixture->db->user->mfa_enroll_expires_at = date('Y-m-d H:i:s', time() + 3600);
 $mfa = new Mfa(); $mfa->force_setup();
-approver_check($fixture->load->view_name === 'admin/mfa_force_setup_view' && $fixture->load->view_data['qrCodeUrl'] === 'synthetic-qr'
-    && $fixture->db->user->mfa_secret === 'SYNTHETICNEWSECRET', 'first setup generates synthetic secret and opens setup QR view');
+approver_check($fixture->load->view_name === 'admin/mfa_force_setup_view' && empty($fixture->load->view_data['enrollVerified']) && $fixture->db->user->mfa_secret === '',
+    'first setup Step 1 requires activation token before exposing any secret');
+$fixture->input->values = array('enroll_token' => 'SYNTHETICTOKEN');
+approver_redirect(function () use ($mfa) { $mfa->verify_enroll_token(); }, 'admin/mfa/force_setup', 'valid activation token unlocks Step 2');
+$mfa->force_setup();
+approver_check($fixture->load->view_name === 'admin/mfa_force_setup_view' && !empty($fixture->load->view_data['enrollVerified'])
+    && $fixture->load->view_data['qrCodeUrl'] === 'synthetic-qr'
+    && $fixture->session->userdata('tmp_setup_mfa_secret') === 'SYNTHETICNEWSECRET' && $fixture->db->user->mfa_secret === '',
+    'Step 2 generates synthetic secret in session and opens setup QR view without writing DB');
 approver_check(!$fixture->session->userdata('login') && !$fixture->session->userdata('admin_login'), 'setup QR alone grants no login privilege');
 $fixture->input->values = array('otp' => '123456'); $fixture->googleauthenticator->valid = false;
 $before = count($fixture->db->updates);
@@ -254,6 +267,7 @@ approver_redirect(function () use ($mfa) { $mfa->verify_force_setup(); }, 'admin
 approver_check(count($fixture->db->updates) === $before && !$fixture->session->userdata('login'), 'failed setup OTP enables no MFA or login');
 $fixture->googleauthenticator->valid = true;
 approver_redirect(function () use ($mfa) { $mfa->verify_force_setup(); }, 'admin/dashboard', 'successful restricted first MFA setup goes to dashboard');
+approver_check($fixture->db->user->mfa_secret === 'SYNTHETICNEWSECRET', 'verified first setup persists secret only on OTP confirmation');
 $values = $fixture->session->values;
 approver_check($fixture->db->user->mfa_enabled === 1 && $values['login'] === true && $values['role'] === 'approver_simrs'
     && $values['admin_login'] === false && $values['user_login'] === false && $values['admin_id'] === 17 && $values['user_id'] === 17,
@@ -271,10 +285,16 @@ foreach (array('admin', 'user') as $role) {
     approver_check($fixture->session->userdata('admin_login') === ($role === 'admin')
         && $fixture->session->userdata('user_login') === ($role === 'user') && $fixture->session->userdata('role') === $role,
         'existing ' . $role . ' normal MFA privileges retained');
-    $fixture = approver_fixture($role, array('tmp_setup_mfa' => 17)); $fixture->db->user->mfa_enabled = 0;
+    $fixture = approver_fixture($role, array('tmp_setup_mfa' => 17, 'tmp_setup_mfa_verified' => 17, 'tmp_setup_mfa_secret' => 'SYNTHETICNEWSECRET'));
+    $fixture->db->user->mfa_enabled = 0;
+    $fixture->db->user->mfa_enroll_token_hash = hash('sha256', 'SYNTHETICTOKEN');
+    $fixture->db->user->mfa_enroll_expires_at = date('Y-m-d H:i:s', time() + 3600);
     $fixture->input->values = array('otp' => '123456'); $mfa = new Mfa();
     approver_redirect(function () use ($mfa) { $mfa->verify_force_setup(); }, 'admin/dashboard', 'existing ' . $role . ' first setup redirect retained');
-    approver_check($fixture->session->userdata('admin_login') === true && $fixture->session->userdata('admin_id') === 17,
-        'existing ' . $role . ' first-setup session behavior retained');
+    approver_check($fixture->session->userdata('admin_login') === ($role === 'admin')
+        && $fixture->session->userdata('user_login') === ($role === 'user')
+        && $fixture->session->userdata('role') === $role
+        && $fixture->session->userdata('admin_id') === 17,
+        'existing ' . $role . ' first-setup session assigns role-scoped privileges');
 }
 echo 'OK: ' . $approver_assertions . ' restricted role auth assertions; no network or database writes.' . PHP_EOL;

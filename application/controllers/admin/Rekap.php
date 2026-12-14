@@ -532,21 +532,11 @@
 				$adminName = 'Administrator';
 			}
 
-			// ================== LOAD PHPExcel ==================
+			// ================== LOAD PhpSpreadsheet ==================
 			$this->load->library('excel');
+			require_once APPPATH . 'libraries/Spreadsheet_safe.php';
 
-			// Excel2007 membutuhkan ZIP. Bila ZipArchive server tidak aktif,
-			// gunakan PCLZIP bawaan PHPExcel agar XLSX tetap valid.
-			if (
-				!class_exists('ZipArchive') &&
-				class_exists('PHPExcel_Settings')
-			) {
-				PHPExcel_Settings::setZipClass(
-					PHPExcel_Settings::PCLZIP
-				);
-			}
-
-			$objPHPExcel = new PHPExcel();
+			$objPHPExcel = new \PhpOffice\PhpSpreadsheet\Spreadsheet();
 
 			// ================== PROPERTIES ==================
 			$objPHPExcel->getProperties()
@@ -564,51 +554,55 @@
 			$sheet->setShowGridlines(false);
 
 			// ================== JUDUL ==================
-			$sheet->setCellValue(
+			Spreadsheet_safe::text(
+				$sheet,
 				'A1',
 				'REKAP PRESENSI PEGAWAI'
 			);
 			$sheet->mergeCells('A1:L1');
 
-			$sheet->setCellValue(
+			Spreadsheet_safe::text(
+				$sheet,
 				'A2',
 				'Periode: ' . $periodeText
 			);
 			$sheet->mergeCells('A2:L2');
 
-			$sheet->setCellValue(
+			Spreadsheet_safe::text(
+				$sheet,
 				'A3',
 				'FILTER YANG DIGUNAKAN'
 			);
 			$sheet->mergeCells('A3:L3');
 
 			// Baris filter pertama.
-			$sheet->setCellValue('A4', 'Divisi');
-			$sheet->setCellValue('B4', $namaDivisiFilter);
+			Spreadsheet_safe::text($sheet, 'A4', 'Divisi');
+			Spreadsheet_safe::text($sheet, 'B4', $namaDivisiFilter);
 			$sheet->mergeCells('B4:C4');
 
-			$sheet->setCellValue('D4', 'Pegawai');
-			$sheet->setCellValue('E4', $namaPegawaiFilter);
+			Spreadsheet_safe::text($sheet, 'D4', 'Pegawai');
+			Spreadsheet_safe::text($sheet, 'E4', $namaPegawaiFilter);
 			$sheet->mergeCells('E4:G4');
 
-			$sheet->setCellValue('H4', 'Status Pegawai');
-			$sheet->setCellValue('I4', $namaStatusPegawai);
+			Spreadsheet_safe::text($sheet, 'H4', 'Status Pegawai');
+			Spreadsheet_safe::text($sheet, 'I4', $namaStatusPegawai);
 			$sheet->mergeCells('I4:J4');
 
-			$sheet->setCellValue('K4', 'Tipe Pegawai');
-			$sheet->setCellValue('L4', $namaTipePegawai);
+			Spreadsheet_safe::text($sheet, 'K4', 'Tipe Pegawai');
+			Spreadsheet_safe::text($sheet, 'L4', $namaTipePegawai);
 
 			// Baris filter kedua.
-			$sheet->setCellValue('A5', 'Status Presensi');
-			$sheet->setCellValue('B5', $namaStatusPresensi);
+			Spreadsheet_safe::text($sheet, 'A5', 'Status Presensi');
+			Spreadsheet_safe::text($sheet, 'B5', $namaStatusPresensi);
 			$sheet->mergeCells('B5:C5');
 
-			$sheet->setCellValue('D5', 'Dibuat Oleh');
-			$sheet->setCellValue('E5', $adminName);
+			Spreadsheet_safe::text($sheet, 'D5', 'Dibuat Oleh');
+			Spreadsheet_safe::text($sheet, 'E5', $adminName);
 			$sheet->mergeCells('E5:G5');
 
-			$sheet->setCellValue('H5', 'Waktu Cetak');
-			$sheet->setCellValue(
+			Spreadsheet_safe::text($sheet, 'H5', 'Waktu Cetak');
+			Spreadsheet_safe::text(
+				$sheet,
 				'I5',
 				date('d-m-Y H:i:s')
 			);
@@ -635,7 +629,8 @@
 			$col = 'A';
 
 			foreach ($headers as $header) {
-				$sheet->setCellValue(
+				Spreadsheet_safe::text(
+					$sheet,
 					$col . $headerRow,
 					$header
 				);
@@ -676,24 +671,26 @@
 						? $pegawai->status_pegawai
 						: '-';
 
-				$sheet->setCellValue('A' . $row, $no++);
-				$sheet->setCellValue('B' . $row, $r['nama']);
-				$sheet->setCellValue('C' . $row, $divisiNama);
-				$sheet->setCellValue('D' . $row, $statusPegawai);
-				$sheet->setCellValue(
+				Spreadsheet_safe::number($sheet, 'A' . $row, $no++);
+				Spreadsheet_safe::text($sheet, 'B' . $row, $r['nama']);
+				Spreadsheet_safe::text($sheet, 'C' . $row, $divisiNama);
+				Spreadsheet_safe::text($sheet, 'D' . $row, $statusPegawai);
+				Spreadsheet_safe::text(
+					$sheet,
 					'E' . $row,
 					date(
 						'd-m-Y',
 						strtotime($r['tanggal'])
 					)
 				);
-				$sheet->setCellValue('F' . $row, $r['shift']);
-				$sheet->setCellValue('G' . $row, $r['jadwal_masuk']);
-				$sheet->setCellValue('H' . $row, $r['jam_masuk']);
-				$sheet->setCellValue('I' . $row, $r['jam_pulang']);
-				$sheet->setCellValue('J' . $row, $r['total_telat']);
-				$sheet->setCellValue('K' . $row, $r['total_lembur']);
-				$sheet->setCellValue(
+				Spreadsheet_safe::text($sheet, 'F' . $row, $r['shift']);
+				Spreadsheet_safe::text($sheet, 'G' . $row, $r['jadwal_masuk']);
+				Spreadsheet_safe::text($sheet, 'H' . $row, $r['jam_masuk']);
+				Spreadsheet_safe::text($sheet, 'I' . $row, $r['jam_pulang']);
+				Spreadsheet_safe::text($sheet, 'J' . $row, $r['total_telat']);
+				Spreadsheet_safe::text($sheet, 'K' . $row, $r['total_lembur']);
+				Spreadsheet_safe::text(
+					$sheet,
 					'L' . $row,
 					implode(', ', $keterangan)
 				);
@@ -705,7 +702,7 @@
 					)
 						->getFill()
 						->setFillType(
-							PHPExcel_Style_Fill::FILL_SOLID
+							\PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID
 						)
 						->getStartColor()
 						->setRGB('FFF9F4');
@@ -717,7 +714,8 @@
 			$lastDataRow = $row - 1;
 
 			if (empty($rekap)) {
-				$sheet->setCellValue(
+				Spreadsheet_safe::text(
+					$sheet,
 					'A' . $row,
 					'Data tidak ditemukan berdasarkan filter yang dipilih.'
 				);
@@ -731,7 +729,8 @@
 			// ================== TOTAL ==================
 			$totalRow = $row + 1;
 
-			$sheet->setCellValue(
+			Spreadsheet_safe::text(
+				$sheet,
 				'A' . $totalRow,
 				'TOTAL'
 			);
@@ -739,15 +738,18 @@
 				'A' . $totalRow . ':I' . $totalRow
 			);
 
-			$sheet->setCellValue(
+			Spreadsheet_safe::text(
+				$sheet,
 				'J' . $totalRow,
 				$totalTelat
 			);
-			$sheet->setCellValue(
+			Spreadsheet_safe::text(
+				$sheet,
 				'K' . $totalRow,
 				$totalLembur
 			);
-			$sheet->setCellValue(
+			Spreadsheet_safe::text(
+				$sheet,
 				'L' . $totalRow,
 				count($rekap) . ' baris'
 			);
@@ -763,7 +765,7 @@
 			$sheet->getStyle('A1:L1')
 				->getFill()
 				->setFillType(
-					PHPExcel_Style_Fill::FILL_SOLID
+					\PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID
 				)
 				->getStartColor()
 				->setRGB('783515');
@@ -771,10 +773,10 @@
 			$sheet->getStyle('A1:L1')
 				->getAlignment()
 				->setHorizontal(
-					PHPExcel_Style_Alignment::HORIZONTAL_CENTER
+					\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER
 				)
 				->setVertical(
-					PHPExcel_Style_Alignment::VERTICAL_CENTER
+					\PhpOffice\PhpSpreadsheet\Style\Alignment::VERTICAL_CENTER
 				);
 
 			$sheet->getRowDimension(1)->setRowHeight(30);
@@ -789,7 +791,7 @@
 			$sheet->getStyle('A2:L2')
 				->getAlignment()
 				->setHorizontal(
-					PHPExcel_Style_Alignment::HORIZONTAL_CENTER
+					\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER
 				);
 
 			$sheet->getStyle('A3:L3')
@@ -801,7 +803,7 @@
 			$sheet->getStyle('A3:L3')
 				->getFill()
 				->setFillType(
-					PHPExcel_Style_Fill::FILL_SOLID
+					\PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID
 				)
 				->getStartColor()
 				->setRGB('F1DFCE');
@@ -809,7 +811,7 @@
 			$sheet->getStyle('A3:L3')
 				->getAlignment()
 				->setHorizontal(
-					PHPExcel_Style_Alignment::HORIZONTAL_CENTER
+					\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER
 				);
 
 			// ================== STYLE FILTER ==================
@@ -826,7 +828,7 @@
 				$sheet->getStyle($filterLabelCell)
 					->getFill()
 					->setFillType(
-						PHPExcel_Style_Fill::FILL_SOLID
+						\PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID
 					)
 					->getStartColor()
 					->setRGB('F8EBDD');
@@ -835,7 +837,7 @@
 			$sheet->getStyle('A4:L5')
 				->getAlignment()
 				->setVertical(
-					PHPExcel_Style_Alignment::VERTICAL_CENTER
+					\PhpOffice\PhpSpreadsheet\Style\Alignment::VERTICAL_CENTER
 				)
 				->setWrapText(true);
 
@@ -843,7 +845,7 @@
 				->getBorders()
 				->getAllBorders()
 				->setBorderStyle(
-					PHPExcel_Style_Border::BORDER_THIN
+					\PhpOffice\PhpSpreadsheet\Style\Border::BORDER_THIN
 				)
 				->getColor()
 				->setRGB('E1C7B1');
@@ -866,7 +868,7 @@
 			)
 				->getFill()
 				->setFillType(
-					PHPExcel_Style_Fill::FILL_SOLID
+					\PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID
 				)
 				->getStartColor()
 				->setRGB('8A3F1B');
@@ -876,10 +878,10 @@
 			)
 				->getAlignment()
 				->setHorizontal(
-					PHPExcel_Style_Alignment::HORIZONTAL_CENTER
+					\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER
 				)
 				->setVertical(
-					PHPExcel_Style_Alignment::VERTICAL_CENTER
+					\PhpOffice\PhpSpreadsheet\Style\Alignment::VERTICAL_CENTER
 				)
 				->setWrapText(true);
 
@@ -892,7 +894,7 @@
 				->getBorders()
 				->getAllBorders()
 				->setBorderStyle(
-					PHPExcel_Style_Border::BORDER_THIN
+					\PhpOffice\PhpSpreadsheet\Style\Border::BORDER_THIN
 				)
 				->getColor()
 				->setRGB('E5D4C5');
@@ -903,7 +905,7 @@
 				)
 					->getAlignment()
 					->setVertical(
-						PHPExcel_Style_Alignment::VERTICAL_CENTER
+						\PhpOffice\PhpSpreadsheet\Style\Alignment::VERTICAL_CENTER
 					)
 					->setWrapText(true);
 
@@ -912,7 +914,7 @@
 				)
 					->getAlignment()
 					->setHorizontal(
-						PHPExcel_Style_Alignment::HORIZONTAL_CENTER
+						\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER
 					);
 
 				$sheet->getStyle(
@@ -920,7 +922,7 @@
 				)
 					->getAlignment()
 					->setHorizontal(
-						PHPExcel_Style_Alignment::HORIZONTAL_CENTER
+						\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER
 					);
 			}
 
@@ -938,7 +940,7 @@
 			)
 				->getFill()
 				->setFillType(
-					PHPExcel_Style_Fill::FILL_SOLID
+					\PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID
 				)
 				->getStartColor()
 				->setRGB('F1DFCE');
@@ -948,13 +950,13 @@
 			)
 				->getAlignment()
 				->setVertical(
-					PHPExcel_Style_Alignment::VERTICAL_CENTER
+					\PhpOffice\PhpSpreadsheet\Style\Alignment::VERTICAL_CENTER
 				);
 
 			$sheet->getStyle('A' . $totalRow)
 				->getAlignment()
 				->setHorizontal(
-					PHPExcel_Style_Alignment::HORIZONTAL_RIGHT
+					\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_RIGHT
 				);
 
 			$sheet->getRowDimension($totalRow)->setRowHeight(25);
@@ -1004,10 +1006,10 @@
 
 			$sheet->getPageSetup()
 				->setOrientation(
-					PHPExcel_Worksheet_PageSetup::ORIENTATION_LANDSCAPE
+					\PhpOffice\PhpSpreadsheet\Worksheet\PageSetup::ORIENTATION_LANDSCAPE
 				)
 				->setPaperSize(
-					PHPExcel_Worksheet_PageSetup::PAPERSIZE_A4
+					\PhpOffice\PhpSpreadsheet\Worksheet\PageSetup::PAPERSIZE_A4
 				)
 				->setFitToWidth(1)
 				->setFitToHeight(0);
@@ -1051,9 +1053,9 @@
 			header('Pragma: public');
 			header('Expires: 0');
 
-			$writer = PHPExcel_IOFactory::createWriter(
+			$writer = \PhpOffice\PhpSpreadsheet\IOFactory::createWriter(
 				$objPHPExcel,
-				'Excel2007'
+				'Xlsx'
 			);
 			$writer->save('php://output');
 			exit;

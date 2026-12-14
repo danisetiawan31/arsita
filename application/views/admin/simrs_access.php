@@ -12,6 +12,10 @@ $initial = array('ready' => (bool) $ready, 'requests' => $requests, 'history' =>
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <?php if (isset($this->security)): ?>
+    <meta name="ci-csrf-name" content="<?= $escape($this->security->get_csrf_token_name()) ?>">
+    <meta name="ci-csrf-hash" content="<?= $escape($this->security->get_csrf_hash()) ?>">
+    <?php endif; ?>
     <title>Persetujuan Akses SIMRS - ARSITA</title>
     <link rel="icon" href="<?= $escape(base_url('assets/image/favicon.ico')) ?>" type="image/x-icon">
     <link rel="stylesheet" href="<?= $escape(base_url('assets/vendor/fontawesome-6.5.2/css/all.min.css')) ?>">
@@ -386,7 +390,7 @@ $initial = array('ready' => (bool) $ready, 'requests' => $requests, 'history' =>
         if(!validPending(selected.row)){nodes.dialogError.textContent='Permintaan telah kedaluwarsa. Tutup dan perbarui daftar.';nodes.dialogError.hidden=false;return;}
         if(selected.decision==='approve' && !canApprove(selected.row)){nodes.dialogError.textContent=toleranceInfo(selected.row).detail;nodes.dialogError.hidden=false;return;}
         if(!nodes.decisionForm.reportValidity())return;
-        var body=new URLSearchParams(); body.set('csrf_token',state.csrf_token);body.set('request_id',selected.row.id);body.set('decision',selected.decision);body.set('decision_note',nodes.decisionNote.value.trim());body.set('identity_confirmed',nodes.identityConfirmed.checked?'1':'0');
+        var body=new URLSearchParams(); body.set('csrf_token',state.csrf_token); if(typeof document.querySelector==='function'){var csrfNameMeta=document.querySelector('meta[name="ci-csrf-name"]'), csrfHashMeta=document.querySelector('meta[name="ci-csrf-hash"]'); if(csrfNameMeta && csrfHashMeta && csrfNameMeta.content) body.set(csrfNameMeta.content, csrfHashMeta.content);} body.set('request_id',selected.row.id);body.set('decision',selected.decision);body.set('decision_note',nodes.decisionNote.value.trim());body.set('identity_confirmed',nodes.identityConfirmed.checked?'1':'0');
         busy=true;nodes.submitDecision.disabled=true;nodes.cancelDecision.disabled=true;nodes.dialogClose.disabled=true;nodes.dialogError.hidden=true;
         try { await request(decisionUrl,{method:'POST',body:body}); busy=false;closeDecision();showNotice('Keputusan berhasil disimpan. Dokter dapat memeriksa halaman login SIMRS.','success');await refresh(); }
         catch(error) { nodes.dialogError.textContent=error.message;nodes.dialogError.hidden=false; }

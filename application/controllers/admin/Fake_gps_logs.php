@@ -177,6 +177,11 @@ class Fake_gps_logs extends CI_Controller
 
     public function unblock($id)
     {
+        if (strtoupper((string) $this->input->method(true)) !== 'POST') {
+            show_error('Method Not Allowed', 405);
+            return;
+        }
+
         if (!$this->session->userdata('admin_login')) {
             echo json_encode(['status' => false, 'message' => 'Akses ditolak']);
             return;

@@ -180,7 +180,8 @@ class Cuti extends CI_Controller
         $rows = isset($result['rows']) ? $result['rows'] : array();
         $totalPengajuan = count($rows);
 
-        $objPHPExcel = new PHPExcel();
+        require_once APPPATH . 'libraries/Spreadsheet_safe.php';
+        $objPHPExcel = new \PhpOffice\PhpSpreadsheet\Spreadsheet();
         $objPHPExcel->getProperties()
             ->setCreator('Sistem Presensi')
             ->setTitle('Rekap Permohonan Cuti')
@@ -192,7 +193,7 @@ class Cuti extends CI_Controller
         $sheet->setShowGridlines(false);
 
         // ================= JUDUL =================
-        $sheet->setCellValue('A1', 'REKAP PERMOHONAN CUTI, IZIN, DAN SAKIT');
+        Spreadsheet_safe::text($sheet, 'A1', 'REKAP PERMOHONAN CUTI, IZIN, DAN SAKIT');
         $sheet->mergeCells('A1:J1');
 
         $periode = 'Tanggal Pengajuan: ';
@@ -219,14 +220,15 @@ class Cuti extends CI_Controller
             $filterText[] = 'Tipe Cuti: ' . $tipeCuti;
         }
 
-        $sheet->setCellValue('A2', $periode);
+        Spreadsheet_safe::text($sheet, 'A2', $periode);
         $sheet->mergeCells('A2:H2');
 
         // Ringkasan total dibuat terpisah agar angka tidak terlihat kosong/terlepas.
-        $sheet->setCellValue('I2', 'Total Pengajuan');
-        $sheet->setCellValue('J2', $totalPengajuan);
+        Spreadsheet_safe::text($sheet, 'I2', 'Total Pengajuan');
+        Spreadsheet_safe::number($sheet, 'J2', $totalPengajuan);
 
-        $sheet->setCellValue(
+        Spreadsheet_safe::text(
+            $sheet,
             'A3',
             !empty($filterText)
                 ? implode(' | ', $filterText)
@@ -254,7 +256,7 @@ class Cuti extends CI_Controller
         $column = 'A';
 
         foreach ($headers as $header) {
-            $sheet->setCellValue($column . '5', $header);
+            Spreadsheet_safe::text($sheet, $column . '5', $header);
             $column++;
         }
 
@@ -272,31 +274,34 @@ class Cuti extends CI_Controller
                 ? $row->alasan_ditolak
                 : '-';
 
-            $sheet->setCellValue('A' . $excelRow, $no++);
-            $sheet->setCellValue('B' . $excelRow, $nama);
-            $sheet->setCellValue('C' . $excelRow, $namaDivisi);
-            $sheet->setCellValue('D' . $excelRow, $tipe);
-            $sheet->setCellValue(
+            Spreadsheet_safe::number($sheet, 'A' . $excelRow, $no++);
+            Spreadsheet_safe::text($sheet, 'B' . $excelRow, $nama);
+            Spreadsheet_safe::text($sheet, 'C' . $excelRow, $namaDivisi);
+            Spreadsheet_safe::text($sheet, 'D' . $excelRow, $tipe);
+            Spreadsheet_safe::text(
+                $sheet,
                 'E' . $excelRow,
                 !empty($row->created_at)
                     ? date('d-m-Y H:i', strtotime($row->created_at))
                     : '-'
             );
-            $sheet->setCellValue(
+            Spreadsheet_safe::text(
+                $sheet,
                 'F' . $excelRow,
                 !empty($row->tgl_mulai)
                     ? date('d-m-Y', strtotime($row->tgl_mulai))
                     : '-'
             );
-            $sheet->setCellValue(
+            Spreadsheet_safe::text(
+                $sheet,
                 'G' . $excelRow,
                 !empty($row->tgl_selesai)
                     ? date('d-m-Y', strtotime($row->tgl_selesai))
                     : '-'
             );
-            $sheet->setCellValue('H' . $excelRow, $alasanCuti);
-            $sheet->setCellValue('I' . $excelRow, $statusCuti);
-            $sheet->setCellValue('J' . $excelRow, $alasanDitolak);
+            Spreadsheet_safe::text($sheet, 'H' . $excelRow, $alasanCuti);
+            Spreadsheet_safe::text($sheet, 'I' . $excelRow, $statusCuti);
+            Spreadsheet_safe::text($sheet, 'J' . $excelRow, $alasanDitolak);
 
             // Tinggi baris menyesuaikan data panjang agar nomor 1-4 terlihat jelas.
             $panjangTeks = max(
@@ -314,7 +319,7 @@ class Cuti extends CI_Controller
             if (($excelRow % 2) === 0) {
                 $sheet->getStyle('A' . $excelRow . ':J' . $excelRow)
                     ->getFill()
-                    ->setFillType(PHPExcel_Style_Fill::FILL_SOLID)
+                    ->setFillType(\PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID)
                     ->getStartColor()
                     ->setRGB('FFF9F4');
             }
@@ -323,7 +328,8 @@ class Cuti extends CI_Controller
         }
 
         if (empty($rows)) {
-            $sheet->setCellValue(
+            Spreadsheet_safe::text(
+                $sheet,
                 'A6',
                 'Data tidak ditemukan berdasarkan filter yang dipilih.'
             );
@@ -335,7 +341,8 @@ class Cuti extends CI_Controller
         // ================= TOTAL PENGAJUAN =================
         $totalRow = $excelRow + 1;
 
-        $sheet->setCellValue(
+        Spreadsheet_safe::text(
+            $sheet,
             'A' . $totalRow,
             'TOTAL PENGAJUAN: ' . $totalPengajuan
         );
@@ -352,27 +359,27 @@ class Cuti extends CI_Controller
 
         $sheet->getStyle('A1:J1')
             ->getFill()
-            ->setFillType(PHPExcel_Style_Fill::FILL_SOLID)
+            ->setFillType(\PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID)
             ->getStartColor()
             ->setRGB('783515');
 
         $sheet->getStyle('A1:J1')
             ->getAlignment()
-            ->setHorizontal(PHPExcel_Style_Alignment::HORIZONTAL_CENTER)
-            ->setVertical(PHPExcel_Style_Alignment::VERTICAL_CENTER);
+            ->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER)
+            ->setVertical(\PhpOffice\PhpSpreadsheet\Style\Alignment::VERTICAL_CENTER);
 
         $sheet->getRowDimension(1)->setRowHeight(30);
 
         // ================= STYLE INFORMASI =================
         $sheet->getStyle('A2:H2')
             ->getAlignment()
-            ->setHorizontal(PHPExcel_Style_Alignment::HORIZONTAL_LEFT)
-            ->setVertical(PHPExcel_Style_Alignment::VERTICAL_CENTER);
+            ->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_LEFT)
+            ->setVertical(\PhpOffice\PhpSpreadsheet\Style\Alignment::VERTICAL_CENTER);
 
         $sheet->getStyle('A3:J3')
             ->getAlignment()
-            ->setHorizontal(PHPExcel_Style_Alignment::HORIZONTAL_LEFT)
-            ->setVertical(PHPExcel_Style_Alignment::VERTICAL_CENTER);
+            ->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_LEFT)
+            ->setVertical(\PhpOffice\PhpSpreadsheet\Style\Alignment::VERTICAL_CENTER);
 
         $sheet->getStyle('A2:J3')
             ->getFont()
@@ -386,14 +393,14 @@ class Cuti extends CI_Controller
 
         $sheet->getStyle('I2:J2')
             ->getFill()
-            ->setFillType(PHPExcel_Style_Fill::FILL_SOLID)
+            ->setFillType(\PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID)
             ->getStartColor()
             ->setRGB('F1DFCE');
 
         $sheet->getStyle('I2:J2')
             ->getAlignment()
-            ->setHorizontal(PHPExcel_Style_Alignment::HORIZONTAL_CENTER)
-            ->setVertical(PHPExcel_Style_Alignment::VERTICAL_CENTER);
+            ->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER)
+            ->setVertical(\PhpOffice\PhpSpreadsheet\Style\Alignment::VERTICAL_CENTER);
 
         $sheet->getRowDimension(2)->setRowHeight(22);
         $sheet->getRowDimension(3)->setRowHeight(22);
@@ -407,14 +414,14 @@ class Cuti extends CI_Controller
 
         $sheet->getStyle('A5:J5')
             ->getFill()
-            ->setFillType(PHPExcel_Style_Fill::FILL_SOLID)
+            ->setFillType(\PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID)
             ->getStartColor()
             ->setRGB('8A3F1B');
 
         $sheet->getStyle('A5:J5')
             ->getAlignment()
-            ->setHorizontal(PHPExcel_Style_Alignment::HORIZONTAL_CENTER)
-            ->setVertical(PHPExcel_Style_Alignment::VERTICAL_CENTER)
+            ->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER)
+            ->setVertical(\PhpOffice\PhpSpreadsheet\Style\Alignment::VERTICAL_CENTER)
             ->setWrapText(true);
 
         $sheet->getRowDimension(5)->setRowHeight(34);
@@ -425,41 +432,41 @@ class Cuti extends CI_Controller
 
             $sheet->getStyle('A6:J' . $lastDataRow)
                 ->getAlignment()
-                ->setVertical(PHPExcel_Style_Alignment::VERTICAL_CENTER)
+                ->setVertical(\PhpOffice\PhpSpreadsheet\Style\Alignment::VERTICAL_CENTER)
                 ->setWrapText(true);
 
             // Kolom nomor, tipe, tanggal, dan status dibuat rata tengah.
             $sheet->getStyle('A6:A' . $lastDataRow)
                 ->getAlignment()
-                ->setHorizontal(PHPExcel_Style_Alignment::HORIZONTAL_CENTER);
+                ->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER);
 
             $sheet->getStyle('D6:G' . $lastDataRow)
                 ->getAlignment()
-                ->setHorizontal(PHPExcel_Style_Alignment::HORIZONTAL_CENTER);
+                ->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER);
 
             $sheet->getStyle('I6:I' . $lastDataRow)
                 ->getAlignment()
-                ->setHorizontal(PHPExcel_Style_Alignment::HORIZONTAL_CENTER);
+                ->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER);
 
             // Kolom teks tetap rata kiri.
             $sheet->getStyle('B6:C' . $lastDataRow)
                 ->getAlignment()
-                ->setHorizontal(PHPExcel_Style_Alignment::HORIZONTAL_LEFT);
+                ->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_LEFT);
 
             $sheet->getStyle('H6:H' . $lastDataRow)
                 ->getAlignment()
-                ->setHorizontal(PHPExcel_Style_Alignment::HORIZONTAL_LEFT);
+                ->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_LEFT);
 
             $sheet->getStyle('J6:J' . $lastDataRow)
                 ->getAlignment()
-                ->setHorizontal(PHPExcel_Style_Alignment::HORIZONTAL_LEFT);
+                ->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_LEFT);
         }
 
         // ================= BORDER =================
         $sheet->getStyle('A5:J' . $totalRow)
             ->getBorders()
             ->getAllBorders()
-            ->setBorderStyle(PHPExcel_Style_Border::BORDER_THIN)
+            ->setBorderStyle(\PhpOffice\PhpSpreadsheet\Style\Border::BORDER_THIN)
             ->getColor()
             ->setRGB('D8BCA6');
 
@@ -473,14 +480,14 @@ class Cuti extends CI_Controller
 
         $sheet->getStyle('A' . $totalRow . ':J' . $totalRow)
             ->getFill()
-            ->setFillType(PHPExcel_Style_Fill::FILL_SOLID)
+            ->setFillType(\PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID)
             ->getStartColor()
             ->setRGB('F1DFCE');
 
         $sheet->getStyle('A' . $totalRow . ':J' . $totalRow)
             ->getAlignment()
-            ->setHorizontal(PHPExcel_Style_Alignment::HORIZONTAL_CENTER)
-            ->setVertical(PHPExcel_Style_Alignment::VERTICAL_CENTER);
+            ->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER)
+            ->setVertical(\PhpOffice\PhpSpreadsheet\Style\Alignment::VERTICAL_CENTER);
 
         // ================= LEBAR KOLOM =================
         $widths = array(
@@ -505,8 +512,8 @@ class Cuti extends CI_Controller
         $sheet->setAutoFilter('A5:J5');
 
         $sheet->getPageSetup()
-            ->setOrientation(PHPExcel_Worksheet_PageSetup::ORIENTATION_LANDSCAPE)
-            ->setPaperSize(PHPExcel_Worksheet_PageSetup::PAPERSIZE_A4)
+            ->setOrientation(\PhpOffice\PhpSpreadsheet\Worksheet\PageSetup::ORIENTATION_LANDSCAPE)
+            ->setPaperSize(\PhpOffice\PhpSpreadsheet\Worksheet\PageSetup::PAPERSIZE_A4)
             ->setFitToWidth(1)
             ->setFitToHeight(0);
 
@@ -529,7 +536,7 @@ class Cuti extends CI_Controller
         header('Cache-Control: max-age=0');
         header('Pragma: public');
 
-        $writer = PHPExcel_IOFactory::createWriter($objPHPExcel, 'Excel5');
+        $writer = \PhpOffice\PhpSpreadsheet\IOFactory::createWriter($objPHPExcel, 'Xls');
         $writer->save('php://output');
         exit;
     }

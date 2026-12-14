@@ -7,9 +7,9 @@
     <title>Jadwal Kerja Harian</title>
 
     <!-- CSS Select2 -->
-    <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
+    <link href="<?= base_url('assets/vendor/select2/select2.min.css') ?>" rel="stylesheet" />
     <!-- SweetAlert CDN -->
-    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <script src="<?= base_url('assets/vendor/sweetalert2/sweetalert2.all.min.js') ?>"></script>
 
 
     <style>
@@ -183,7 +183,7 @@
             <select name="divisi_id" id="filter_divisi" style="width:150px;">
                 <option value="">Semua Divisi</option>
                 <?php foreach ($divisi as $d): ?>
-                    <option value="<?= $d->divisiid ?>" <?= $divisi_id == $d->divisiid ? 'selected' : '' ?>><?= $d->namadiv ?></option>
+                    <option value="<?= (int) $d->divisiid ?>" <?= $divisi_id == $d->divisiid ? 'selected' : '' ?>><?= html_escape($d->namadiv) ?></option>
                 <?php endforeach ?>
             </select>
 
@@ -222,19 +222,19 @@
                 <tbody>
                     <?php foreach ($jadwal as $j): ?>
                         <tr>
-                            <td><?= $j->tanggal ?></td>
-                            <td><?= htmlspecialchars($j->nama) ?></td>
-                            <td><?= htmlspecialchars($j->nama_divisi) ?></td>
-                            <td><?= $j->jam_masuk ?: '-' ?></td>
-                            <td><?= $j->jam_pulang ?: '-' ?></td>
+                            <td><?= html_escape($j->tanggal) ?></td>
+                            <td><?= html_escape($j->nama) ?></td>
+                            <td><?= html_escape($j->nama_divisi) ?></td>
+                            <td><?= html_escape($j->jam_masuk ?: '-') ?></td>
+                            <td><?= html_escape($j->jam_pulang ?: '-') ?></td>
                             <td>
                                 <span class="badge <?= $j->is_libur ? 'badge-libur' : 'badge-kerja' ?>"><?= $j->is_libur ? 'LIBUR' : 'KERJA' ?></span>
                             </td>
                             <td>
                                 <!-- Tombol Edit -->
-                                <button type="button" onclick='openEdit(<?= json_encode($j) ?>)'>✏️</button>
+                                <button type="button" onclick='openEdit(<?= json_encode($j, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?>)'>✏️</button>
                                 <!-- Tombol Delete pakai Swal -->
-                                <button type="button" onclick="confirmDelete('<?= site_url('admin/jadwal_override/delete/' . $j->id) ?>')" style="color:#dc3545; border:none; background:none; cursor:pointer;">
+                                <button type="button" onclick="confirmDelete(<?= html_escape(json_encode(site_url('admin/jadwal_override/delete/' . (int) $j->id), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT)) ?>)" style="color:#dc3545; border:none; background:none; cursor:pointer;">
                                     🗑️
                                 </button>
                             </td>
@@ -250,6 +250,9 @@
         <div class="modal-box">
             <h4>➕ Tambah Jadwal</h4>
             <form method="post" action="<?= site_url('admin/jadwal_override/store') ?>" id="formTambah">
+                <?php if (isset($this->security)): ?>
+                    <input type="hidden" name="<?= htmlspecialchars($this->security->get_csrf_token_name(), ENT_QUOTES, 'UTF-8') ?>" value="<?= htmlspecialchars($this->security->get_csrf_hash(), ENT_QUOTES, 'UTF-8') ?>">
+                <?php endif; ?>
                 <div class="row">
                     <select name="divisi_id" id="t_divisi" required></select>
                     <select name="karyawan_id" id="t_pegawai" required></select>
@@ -274,6 +277,9 @@
         <div class="modal-box">
             <h4>✏️ Edit Jadwal</h4>
             <form method="post" id="formEdit">
+                <?php if (isset($this->security)): ?>
+                    <input type="hidden" name="<?= htmlspecialchars($this->security->get_csrf_token_name(), ENT_QUOTES, 'UTF-8') ?>" value="<?= htmlspecialchars($this->security->get_csrf_hash(), ENT_QUOTES, 'UTF-8') ?>">
+                <?php endif; ?>
                 <input type="hidden" name="id" id="e_id">
                 <div class="row">
                     <select name="divisi_id" id="e_divisi" required></select>
@@ -293,11 +299,11 @@
     </div>
 
     <!-- JS -->
-    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
+    <script src="<?= base_url('assets/vendor/jquery/jquery-3.7.1.min.js') ?>"></script>
+    <script src="<?= base_url('assets/vendor/select2/select2.min.js') ?>"></script>
     <script>
-        const divisi = <?= json_encode($divisi) ?>;
-        const pegawai = <?= json_encode($pegawai) ?>;
+        const divisi = <?= json_encode($divisi, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?>;
+        const pegawai = <?= json_encode($pegawai, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?>;
 
         const t_divisi = $('#t_divisi');
         const t_pegawai = $('#t_pegawai');
@@ -330,16 +336,16 @@
 
         function fillDivisiOptions() {
             [t_divisi, e_divisi].forEach(sel => {
-                sel.html('<option value="">Pilih Divisi</option>');
-                divisi.forEach(d => sel.append(`<option value="${d.divisiid}">${d.namadiv}</option>`));
+                sel.empty().append($('<option>').val('').text('Pilih Divisi'));
+                divisi.forEach(d => sel.append($('<option>').val(d.divisiid).text(d.namadiv)));
             });
         }
 
         function filterPegawai(divisiId, target) {
-            target.html('<option value="">Pilih Pegawai</option>');
+            target.empty().append($('<option>').val('').text('Pilih Pegawai'));
             pegawai.forEach(p => {
                 if (!divisiId || p.divisiid == divisiId) {
-                    target.append(`<option value="${p.karyawanid}">${p.nama_asli}</option>`);
+                    target.append($('<option>').val(p.karyawanid).text(p.nama_asli));
                 }
             });
             target.val('').trigger('change');
@@ -393,7 +399,7 @@
             Swal.fire({
                 icon: 'error',
                 title: 'Oops...',
-                text: '<?= $this->session->flashdata('error') ?>'
+                text: <?= json_encode($this->session->flashdata('error'), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?>
             });
         <?php endif; ?>
 
@@ -401,7 +407,7 @@
             Swal.fire({
                 icon: 'success',
                 title: 'Berhasil',
-                text: '<?= $this->session->flashdata('success') ?>'
+                text: <?= json_encode($this->session->flashdata('success'), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?>
             });
         <?php endif; ?>
     </script>
@@ -418,8 +424,18 @@
                 cancelButtonText: 'Batal'
             }).then((result) => {
                 if (result.isConfirmed) {
-                    // Redirect ke controller delete
-                    window.location.href = url;
+                    var form = document.createElement('form');
+                    form.method = 'POST';
+                    form.action = url;
+                    <?php if (isset($this->security)): ?>
+                    var csrfInput = document.createElement('input');
+                    csrfInput.type = 'hidden';
+                    csrfInput.name = <?= json_encode($this->security->get_csrf_token_name(), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?>;
+                    csrfInput.value = <?= json_encode($this->security->get_csrf_hash(), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?>;
+                    form.appendChild(csrfInput);
+                    <?php endif; ?>
+                    document.body.appendChild(form);
+                    form.submit();
                 }
             });
         }

@@ -13,6 +13,11 @@ class Karyawan_model extends CI_Model
         $this->db_absen = $this->load->database('default', TRUE);
     }
 
+    private function karyawan_public_select()
+    {
+        return "k.karyawanid, k.nip, k.nama, k.nama_asli, k.divisiid, k.jabatan, k.status_pegawai, k.tipe_pegawai_id, k.st_aktif, k.email, k.telpon, k.tgllahir, k.jeniskelamin, k.keterangan_nonaktif, k.tgl_nonaktif, CASE WHEN (k.pin IS NOT NULL AND k.pin <> '') OR (k.mpin IS NOT NULL AND k.mpin <> '') THEN 1 ELSE 0 END AS has_pin, d.namadiv";
+    }
+
     public function get_karyawan(
         $nama = null,
         $divisi = null,
@@ -22,7 +27,7 @@ class Karyawan_model extends CI_Model
         $limit = null,
         $start = null
     ) {
-        $this->db_siap->select('k.*, d.namadiv');
+        $this->db_siap->select($this->karyawan_public_select(), false);
         $this->db_siap->from('karyawan k');
         $this->db_siap->join('divisi d', 'd.divisiid = k.divisiid', 'left');
         if ($st_aktif !== null && $st_aktif !== '') {
@@ -170,6 +175,7 @@ class Karyawan_model extends CI_Model
     public function get_by_id($id)
     {
         return $this->db_siap
+            ->select('karyawanid, nip, nama, nama_asli, divisiid, jabatan, status_pegawai, tipe_pegawai_id, st_aktif')
             ->get_where('karyawan', ['karyawanid' => $id])
             ->row();
     }
@@ -205,7 +211,7 @@ class Karyawan_model extends CI_Model
         $limit = null,
         $start = null
     ) {
-        $this->db_siap->select('k.*, d.namadiv');
+        $this->db_siap->select($this->karyawan_public_select(), false);
         $this->db_siap->from('karyawan k');
         $this->db_siap->join('divisi d', 'd.divisiid = k.divisiid', 'left');
 

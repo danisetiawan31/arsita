@@ -67,7 +67,7 @@ function kodeCuti($tipe)
         ?>
             <tr>
                 <td class="name"><?= $start_no++ ?></td>
-                <td class="name"><?= $k->nama_asli ?></td>
+                <td class="name"><?= html_escape($k->nama_asli) ?></td>
                 <?php
                 for ($d = 1; $d <= $days_in_month; $d++):
                     $tgl = sprintf('%04d-%02d-%02d', $tahun, $bulan, $d);
@@ -79,14 +79,14 @@ function kodeCuti($tipe)
                             $c = $cutiByDate[$tgl];
                         ?>
                             <span class="badge-cuti badge-<?= strtolower(kodeCuti($c->tipe_cuti)) ?>"
-                                title="<?= $c->tipe_cuti ?> | <?= $c->alasan ?>">
-                                <?= kodeCuti($c->tipe_cuti) ?>
+                                title="<?= html_escape(($c->tipe_cuti ?? '') . ' | ' . ($c->alasan ?? '')) ?>">
+                                <?= html_escape(kodeCuti($c->tipe_cuti)) ?>
                             </span>
 
                         <?php elseif ($jadwal_hari): ?>
                             <span class="jadwal-check">✓</span>
                             <button class="btnEditJadwal"
-                                data-id="<?= $jadwal_hari->id ?>"
+                                data-id="<?= (int) $jadwal_hari->id ?>"
                                 title="Edit jadwal"
                                 aria-label="Edit jadwal"
                                 style="border:none;background:none;cursor:pointer;">
@@ -99,7 +99,7 @@ function kodeCuti($tipe)
                     </td>
                 <?php endfor; ?>
                 <td class="text-center jumlah-hari"
-                    data-karyawan-id="<?= $k->karyawanid ?>">
+                    data-karyawan-id="<?= (int) $k->karyawanid ?>">
                     <span class="loading">...</span>
                 </td>
             </tr>

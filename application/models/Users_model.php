@@ -51,30 +51,72 @@ class Users_model extends CI_Model
         $this->db_absen->insert($this->table, $data);
     }
 
+    public function has_mfa_enroll_columns()
+    {
+        return method_exists($this->db_absen, 'field_exists')
+            && $this->db_absen->field_exists('mfa_enroll_token_hash', $this->table)
+            && $this->db_absen->field_exists('mfa_enroll_expires_at', $this->table);
+    }
+
+    /**
+     * Generates and stores a one-time MFA enrolment token for an admin/operator user.
+     * Returns raw uppercase token once, or null if schema columns are absent or user not found.
+     */
+    public function issue_mfa_enrollment($id, $resetExistingMfa = true)
+    {
+        $user = $this->get_user((int) $id);
+        if (!$user || !$this->has_mfa_enroll_columns()) {
+            return null;
+        }
+
+        $rawToken = strtoupper(bin2hex(random_bytes(8)));
+        $update = [
+            'mfa_enroll_token_hash' => hash('sha256', $rawToken),
+            'mfa_enroll_expires_at' => date('Y-m-d H:i:s', time() + 86400),
+        ];
+        if ($resetExistingMfa) {
+            $update['mfa_enabled'] = 0;
+            $update['mfa_secret'] = null;
+            if ($this->db_absen->field_exists('last_otp_step', $this->table)) {
+                $update['last_otp_step'] = null;
+            }
+        }
+
+        $this->db_absen->where('id', (int) $id)->update($this->table, $update);
+        return $rawToken;
+    }
+
     // Update user
     public function update_user($id, $data)
     {
-        // ambil nama dari DB
+        $existing = $this->get_user((int) $id);
+        $karyawanId = isset($data['karyawan_id']) ? (int) $data['karyawan_id'] : 0;
         $karyawan = $this->db_siap
-            ->get_where('karyawan', ['karyawanid' => $data['karyawan_id']])
+            ->get_where('karyawan', ['karyawanid' => $karyawanId])
             ->row_array();
 
-        $data['fullname'] = $karyawan ? $karyawan['nama'] : '';
-
-        // validasi role
         $allowed = ['admin', 'user', 'approver_simrs'];
-        if (!in_array($data['role'], $allowed)) {
-            $data['role'] = 'user';
+        $role = isset($data['role']) && in_array($data['role'], $allowed, true) ? $data['role'] : 'user';
+
+        $update = [
+            'karyawan_id' => $karyawanId,
+            'username'    => isset($data['username']) ? trim((string) $data['username']) : '',
+            'fullname'    => $karyawan ? $karyawan['nama'] : '',
+            'role'        => $role,
+        ];
+
+        $passwordChanged = !empty($data['password']);
+        if ($passwordChanged) {
+            $update['password'] = password_hash((string) $data['password'], PASSWORD_BCRYPT);
         }
 
-        if (!empty($data['password'])) {
-            $data['password'] = password_hash($data['password'], PASSWORD_BCRYPT);
-        } else {
-            unset($data['password']);
+        $roleChanged = $existing && ((string) ($existing['role'] ?? '') !== (string) $role);
+        if ($passwordChanged || $roleChanged) {
+            $update['token'] = null;
         }
 
-        $this->db_absen->where('id', $id);
-        $this->db_absen->update($this->table, $data);
+        $this->db_absen->where('id', (int) $id);
+        $this->db_absen->update($this->table, $update);
     }
 
     // Delete user

@@ -44,30 +44,30 @@ $factory = new Doctor_attendance_excel();
 ob_start();
 $daily = $factory->create('harian', excel_report('harian'));
 $output = ob_get_clean();
-excel_check($output === '' && $daily instanceof PHPExcel, 'factory returns workbook without emitting download or HTML');
+excel_check($output === '' && $daily instanceof \PhpOffice\PhpSpreadsheet\Spreadsheet, 'factory returns workbook without emitting download or HTML');
 excel_check($daily->getSheetCount() === 1 && $daily->getSheet(0)->getTitle() === 'Absensi Dokter Harian', 'daily export is a separately named workbook sheet');
 $sheet = $daily->getSheet(0);
 excel_check($sheet->getCell('A1')->getValue() === 'REKAP ABSENSI DOKTER HARIAN' && strpos($sheet->getCell('A2')->getValue(), '25 Oktober 2026') !== false,
     'daily workbook title and SDM period are in Indonesian');
 excel_check(strpos($sheet->getCell('A4')->getValue(), 'WIB (UTC+7)') !== false && strpos($sheet->getCell('A5')->getValue(), 'login pertama') !== false,
     'source timezone and attendance convention accompany export');
-excel_check($sheet->getCell('B8')->getValue() === '=HYPERLINK("https://example.invalid","Dokter")' && $sheet->getCell('B8')->getDataType() === PHPExcel_Cell_DataType::TYPE_STRING,
+excel_check($sheet->getCell('B8')->getValue() === '=HYPERLINK("https://example.invalid","Dokter")' && $sheet->getCell('B8')->getDataType() === \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING,
     'doctor name beginning equals is literal text, never executable formula');
-excel_check($sheet->getCell('B9')->getDataType() === PHPExcel_Cell_DataType::TYPE_STRING && $sheet->getCell('B10')->getValue() === '000123' &&
-    $sheet->getCell('B10')->getDataType() === PHPExcel_Cell_DataType::TYPE_STRING, 'plus-sign name and leading-zero name remain text');
-excel_check($sheet->getCell('A3')->getDataType() === PHPExcel_Cell_DataType::TYPE_STRING && strpos($sheet->getCell('A3')->getValue(), '=HYPERLINK') !== false,
+excel_check($sheet->getCell('B9')->getDataType() === \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING && $sheet->getCell('B10')->getValue() === '000123' &&
+    $sheet->getCell('B10')->getDataType() === \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING, 'plus-sign name and leading-zero name remain text');
+excel_check($sheet->getCell('A3')->getDataType() === \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING && strpos($sheet->getCell('A3')->getValue(), '=HYPERLINK') !== false,
     'name filter is also exported as literal text');
 excel_check($sheet->getCell('D8')->getValue() === 'Hadir' && $sheet->getCell('E8')->getValue() === '2026-10-25 07:15:00' &&
     $sheet->getCell('F8')->getValue() === '2026-10-25 16:05:00' && (int) $sheet->getCell('G8')->getValue() === 5, 'repeated logins preserve first-login last-logout hours and true session count');
-excel_check($sheet->getCell('G8')->getDataType() === PHPExcel_Cell_DataType::TYPE_NUMERIC && $sheet->getCell('A8')->getDataType() === PHPExcel_Cell_DataType::TYPE_NUMERIC,
+excel_check($sheet->getCell('G8')->getDataType() === \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_NUMERIC && $sheet->getCell('A8')->getDataType() === \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_NUMERIC,
     'only sanitized row numbers and counts are numeric');
 excel_check($sheet->getCell('F8')->getValue() !== 'Logout belum tercatat', 'earlier missing logout does not hide final recorded departure');
 excel_check($sheet->getCell('F9')->getValue() === 'Logout belum tercatat' && $sheet->getCell('D9')->getValue() === 'Hadir', 'missing latest logout stays present without fictional jam pulang');
 excel_check($sheet->getCell('D10')->getValue() === 'Tidak ada akses SIMRS' && $sheet->getCell('E10')->getValue() === '-' &&
     $sheet->getCell('F10')->getValue() === '-' && (int) $sheet->getCell('G10')->getValue() === 0, 'no access is descriptive rather than an invented absence or timestamp');
 excel_check($sheet->getFreezePane() === 'C8' && $sheet->getAutoFilter()->getRange() === 'A7:I10', 'daily headers and doctor columns freeze and real data including tolerance have a filter');
-excel_check($sheet->getPageSetup()->getOrientation() === PHPExcel_Worksheet_PageSetup::ORIENTATION_LANDSCAPE &&
-    $sheet->getPageSetup()->getPaperSize() === PHPExcel_Worksheet_PageSetup::PAPERSIZE_A4, 'print setup is landscape A4');
+excel_check($sheet->getPageSetup()->getOrientation() === \PhpOffice\PhpSpreadsheet\Worksheet\PageSetup::ORIENTATION_LANDSCAPE &&
+    $sheet->getPageSetup()->getPaperSize() === \PhpOffice\PhpSpreadsheet\Worksheet\PageSetup::PAPERSIZE_A4, 'print setup is landscape A4');
 
 $monthly = $factory->create('bulanan', excel_report('bulanan'));
 excel_check($monthly->getSheetCount() === 2 && $monthly->getSheet(0)->getTitle() === 'Absensi Dokter Bulanan' &&
@@ -106,7 +106,7 @@ excel_check(strpos($factory->create('harian', $fallback)->getSheet(0)->getCell('
 foreach (array('=1+1', '+SUM(1,2)', '-2+3', '@SUM(1,2)', "\t=SUM(1,2)", "\r=SUM(1,2)") as $name) {
     $input = excel_report('harian'); $input['rows'][0]['nama_dokter'] = $name;
     $cell = $factory->create('harian', $input)->getSheet(0)->getCell('B8');
-    excel_check($cell->getValue() === str_replace("\r", "\n", $name) && $cell->getDataType() === PHPExcel_Cell_DataType::TYPE_STRING, 'spreadsheet formula prefix is inert');
+    excel_check($cell->getValue() === str_replace("\r", "\n", $name) && $cell->getDataType() === \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING, 'spreadsheet formula prefix is inert');
 }
 $bad = excel_report('harian'); $bad['ready'] = false; excel_invalid('harian', $bad, 'failed data cannot be exported as empty success');
 excel_invalid('unknown', excel_report('harian'), 'unsupported mode rejected');
@@ -161,35 +161,23 @@ excel_check(strpos($range_sheet->getCell('A2')->getValue(), '2026-10-24 s.d. 202
 $bad = $ranged; $bad['filters']['date_to'] = '2026-10-23'; excel_invalid('harian', $bad, 'reversed export range rejected');
 $bad = $ranged; $bad['filters']['date_to'] = array('2026-10-26'); excel_invalid('harian', $bad, 'non-string export range rejected');
 
-// Exercise the installed writer and reader using a disposable OS-temp file only.
-if (!class_exists('ZipArchive')) PHPExcel_Settings::setZipClass(PHPExcel_Settings::PCLZIP);
+// Exercise the installed PhpSpreadsheet writer and reader using a disposable OS-temp file only.
 $temp = tempnam(sys_get_temp_dir(), 'doctor_attendance_xlsx_');
 if ($temp === false) throw new Exception('Workbook roundtrip temporary file unavailable');
-// Installed legacy PHPExcel emits these two known PHP 7.4 compatibility diagnostics.
-// Keep them out of fixture output without hiding any other writer/reader failure.
-set_error_handler(function ($severity, $message, $file, $line) {
-    if (!(error_reporting() & $severity)) return false;
-    $path = str_replace('\\', '/', $file);
-    if ($severity === E_WARNING && substr($path, -strlen('/PHPExcel/Writer/Excel2007/Worksheet.php')) === '/PHPExcel/Writer/Excel2007/Worksheet.php' &&
-        $line === 771 && strpos($message, 'count()') === 0) return true;
-    if ($severity === E_NOTICE && substr($path, -strlen('/PHPExcel/Cell/DefaultValueBinder.php')) === '/PHPExcel/Cell/DefaultValueBinder.php' &&
-        $line === 82 && strpos($message, 'Trying to access array offset') === 0) return true;
-    throw new ErrorException($message, 0, $severity, $file, $line);
-});
 try {
-    $writer = PHPExcel_IOFactory::createWriter($monthly, 'Excel2007');
+    $writer = \PhpOffice\PhpSpreadsheet\IOFactory::createWriter($monthly, 'Xlsx');
     $writer->setPreCalculateFormulas(false);
     $writer->save($temp);
     $bytes = file_get_contents($temp);
     excel_check(substr($bytes, 0, 2) === 'PK' && strlen($bytes) > 2000, 'export is real XLSX ZIP data rather than renamed HTML');
-    $reader = PHPExcel_IOFactory::createReader('Excel2007');
+    $reader = \PhpOffice\PhpSpreadsheet\IOFactory::createReader('Xlsx');
     $roundtrip = $reader->load($temp);
     excel_check($roundtrip->getSheetCount() === 2 && $roundtrip->getSheet(0)->getCell('AH8')->getValue() == 3, 'actual XLSX roundtrip retains monthly attendance totals');
-    excel_check($roundtrip->getSheet(0)->getCell('B8')->getDataType() === PHPExcel_Cell_DataType::TYPE_STRING &&
+    excel_check($roundtrip->getSheet(0)->getCell('B8')->getDataType() === \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING &&
         $roundtrip->getSheet(0)->getCell('B8')->getValue() === '=HYPERLINK("https://example.invalid","Dokter")', 'actual XLSX roundtrip keeps formula-looking names inert');
     excel_check($roundtrip->getSheet(1)->getCell('F8')->getValue() === '2026-10-25 01:00:00' &&
         $roundtrip->getSheet(1)->getCell('F10')->getValue() === 'Belum logout', 'actual XLSX roundtrip retains overnight WIB timestamps and active status');
-} finally { restore_error_handler(); unlink($temp); }
+} finally { unlink($temp); }
 $source = file_get_contents(APPPATH . 'libraries/Doctor_attendance_excel.php');
 excel_check(strpos($source, 'setCellValue(') === false && strpos($source, 'setCellValueExplicit(') !== false, 'factory never relies on automatic formula/type detection');
 excel_check(!preg_match('/\b(header|file_put_contents|fopen|query|trans_begin)\s*\(/', $source), 'workbook factory has no output, filesystem, database, or login mutation');

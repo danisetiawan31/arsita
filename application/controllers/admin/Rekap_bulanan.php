@@ -917,45 +917,46 @@ class Rekap_bulanan extends CI_Controller
         }
 
         // ================== GENERATE EXCEL ==================
-        $objPHPExcel = new PHPExcel();
+        require_once APPPATH . 'libraries/Spreadsheet_safe.php';
+        $objPHPExcel = new \PhpOffice\PhpSpreadsheet\Spreadsheet();
         $sheet = $objPHPExcel->getActiveSheet();
         $sheet->setTitle('Rekap Presensi');
 
         // ===== JUDUL =====
         $row = 1;
-        $sheet->setCellValueByColumnAndRow(0, $row, $title);
-        $sheet->mergeCellsByColumnAndRow(0, $row, 5 + count($dates), $row);
-        $sheet->getStyleByColumnAndRow(0, $row)->getFont()->setBold(true)->setSize(14);
-        $sheet->getStyleByColumnAndRow(0, $row)->getAlignment()->setHorizontal(\PHPExcel_Style_Alignment::HORIZONTAL_CENTER);
+        Spreadsheet_safe::textByColRow($sheet, 1, $row, $title);
+        $sheet->mergeCellsByColumnAndRow(1, $row, 6 + count($dates), $row);
+        $sheet->getStyleByColumnAndRow(1, $row)->getFont()->setBold(true)->setSize(14);
+        $sheet->getStyleByColumnAndRow(1, $row)->getAlignment()->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER);
 
         // ===== PERIODE =====
         $row++;
         $periodeText = 'Periode: ' . date('d-m-Y', strtotime($startDate)) . ' s/d ' . date('d-m-Y', strtotime($endDate));
-        $sheet->setCellValueByColumnAndRow(0, $row, $periodeText);
-        $sheet->mergeCellsByColumnAndRow(0, $row, 5 + count($dates), $row);
-        $sheet->getStyleByColumnAndRow(0, $row)->getFont()->setItalic(true);
-        $sheet->getStyleByColumnAndRow(0, $row)->getAlignment()->setHorizontal(\PHPExcel_Style_Alignment::HORIZONTAL_CENTER);
+        Spreadsheet_safe::textByColRow($sheet, 1, $row, $periodeText);
+        $sheet->mergeCellsByColumnAndRow(1, $row, 6 + count($dates), $row);
+        $sheet->getStyleByColumnAndRow(1, $row)->getFont()->setItalic(true);
+        $sheet->getStyleByColumnAndRow(1, $row)->getAlignment()->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER);
 
         // ===== HEADER BULAN & TANGGAL =====
         $row++; // baris header
-        $col = 0;
+        $col = 1;
 
         // Kolom No
-        $sheet->setCellValueByColumnAndRow($col, $row, 'No');
+        Spreadsheet_safe::textByColRow($sheet, $col, $row, 'No');
         $sheet->mergeCellsByColumnAndRow($col, $row, $col, $row + 1); // rowspan 2
-        $sheet->getStyleByColumnAndRow($col, $row)->getAlignment()->setVertical(\PHPExcel_Style_Alignment::VERTICAL_CENTER);
+        $sheet->getStyleByColumnAndRow($col, $row)->getAlignment()->setVertical(\PhpOffice\PhpSpreadsheet\Style\Alignment::VERTICAL_CENTER);
         $col++;
 
         // Kolom Nama Pegawai
-        $sheet->setCellValueByColumnAndRow($col, $row, 'Nama Pegawai');
+        Spreadsheet_safe::textByColRow($sheet, $col, $row, 'Nama Pegawai');
         $sheet->mergeCellsByColumnAndRow($col, $row, $col, $row + 1); // rowspan 2
-        $sheet->getStyleByColumnAndRow($col, $row)->getAlignment()->setVertical(\PHPExcel_Style_Alignment::VERTICAL_CENTER);
+        $sheet->getStyleByColumnAndRow($col, $row)->getAlignment()->setVertical(\PhpOffice\PhpSpreadsheet\Style\Alignment::VERTICAL_CENTER);
         $col++;
 
         // Kolom Status Pegawai
-        $sheet->setCellValueByColumnAndRow($col, $row, 'Status Pegawai');
+        Spreadsheet_safe::textByColRow($sheet, $col, $row, 'Status Pegawai');
         $sheet->mergeCellsByColumnAndRow($col, $row, $col, $row + 1); // rowspan 2
-        $sheet->getStyleByColumnAndRow($col, $row)->getAlignment()->setVertical(\PHPExcel_Style_Alignment::VERTICAL_CENTER);
+        $sheet->getStyleByColumnAndRow($col, $row)->getAlignment()->setVertical(\PhpOffice\PhpSpreadsheet\Style\Alignment::VERTICAL_CENTER);
         $col++;
 
 
@@ -969,26 +970,26 @@ class Rekap_bulanan extends CI_Controller
         $startCol = $col;
 
         foreach ($groupedMonths as $month => $list) {
-            $sheet->setCellValueByColumnAndRow($col, $monthRow, $month);
+            Spreadsheet_safe::textByColRow($sheet, $col, $monthRow, $month);
             $sheet->mergeCellsByColumnAndRow($col, $monthRow, $col + count($list) - 1, $monthRow); // merge sesuai jumlah tanggal
-            $sheet->getStyleByColumnAndRow($col, $monthRow)->getAlignment()->setHorizontal(\PHPExcel_Style_Alignment::HORIZONTAL_CENTER);
+            $sheet->getStyleByColumnAndRow($col, $monthRow)->getAlignment()->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER);
             $col += count($list);
         }
 
         // Tanggal tiap hari
         $col = $startCol;
         foreach ($dates as $date) {
-            $sheet->setCellValueByColumnAndRow($col++, $dateRow, date('d', strtotime($date)));
+            Spreadsheet_safe::textByColRow($sheet, $col++, $dateRow, date('d', strtotime($date)));
         }
 
         // Kolom terakhir tetap dengan rowspan 2
-        $sheet->setCellValueByColumnAndRow($col, $monthRow, 'Hadir (hari)');
+        Spreadsheet_safe::textByColRow($sheet, $col, $monthRow, 'Hadir (hari)');
         $sheet->mergeCellsByColumnAndRow($col, $monthRow, $col, $dateRow);
         $col++;
-        $sheet->setCellValueByColumnAndRow($col, $monthRow, 'Telat (H:i)');
+        Spreadsheet_safe::textByColRow($sheet, $col, $monthRow, 'Telat (H:i)');
         $sheet->mergeCellsByColumnAndRow($col, $monthRow, $col, $dateRow);
         $col++;
-        $sheet->setCellValueByColumnAndRow($col, $monthRow, 'Lembur (H:i)');
+        Spreadsheet_safe::textByColRow($sheet, $col, $monthRow, 'Lembur (H:i)');
         $sheet->mergeCellsByColumnAndRow($col, $monthRow, $col, $dateRow);
 
 
@@ -996,10 +997,10 @@ class Rekap_bulanan extends CI_Controller
         $row = $dateRow + 1;
         $no = 1;
         foreach ($users as $u) {
-            $col = 0;
-            $sheet->setCellValueByColumnAndRow($col++, $row, $no++);
-            $sheet->setCellValueByColumnAndRow($col++, $row, !empty($u->nama_asli) ? $u->nama_asli : $u->nama);
-            $sheet->setCellValueByColumnAndRow($col++, $row, $u->status_pegawai ?? '-');
+            $col = 1;
+            Spreadsheet_safe::numberByColRow($sheet, $col++, $row, $no++);
+            Spreadsheet_safe::textByColRow($sheet, $col++, $row, !empty($u->nama_asli) ? $u->nama_asli : $u->nama);
+            Spreadsheet_safe::textByColRow($sheet, $col++, $row, $u->status_pegawai ?? '-');
 
             foreach ($dates as $date) {
                 $cell = '';
@@ -1011,17 +1012,17 @@ class Rekap_bulanan extends CI_Controller
                 } elseif (isset($cuti[$u->karyawanid][$date])) {
                     $cell = strtoupper($cuti[$u->karyawanid][$date]);
                 }
-                $sheet->setCellValueByColumnAndRow($col++, $row, $cell);
+                Spreadsheet_safe::textByColRow($sheet, $col++, $row, $cell);
             }
 
-            $sheet->setCellValueByColumnAndRow($col++, $row, $totalHadir[$u->karyawanid] ?? 0);
-            $sheet->setCellValueByColumnAndRow($col++, $row, $totalTelat[$u->karyawanid] ?? '0:00');
-            $sheet->setCellValueByColumnAndRow($col++, $row, $totalLembur[$u->karyawanid] ?? '0:00');
+            Spreadsheet_safe::numberByColRow($sheet, $col++, $row, $totalHadir[$u->karyawanid] ?? 0);
+            Spreadsheet_safe::textByColRow($sheet, $col++, $row, $totalTelat[$u->karyawanid] ?? '0:00');
+            Spreadsheet_safe::textByColRow($sheet, $col++, $row, $totalLembur[$u->karyawanid] ?? '0:00');
             $row++;
         }
 
         // Auto width
-        foreach (range(0, $col - 1) as $c) $sheet->getColumnDimensionByColumn($c)->setAutoSize(true);
+        foreach (range(1, $col - 1) as $c) $sheet->getColumnDimensionByColumn($c)->setAutoSize(true);
 
         // ===== OUTPUT EXCEL =====
         if (ob_get_length()) {
@@ -1031,7 +1032,7 @@ class Rekap_bulanan extends CI_Controller
         header('Content-Type: application/vnd.ms-excel');
         header('Content-Disposition: attachment;filename="rekap_presensi_' . date('Ymd_His') . '.xls"');
         header('Cache-Control: max-age=0');
-        $objWriter = PHPExcel_IOFactory::createWriter($objPHPExcel, 'Excel5');
+        $objWriter = \PhpOffice\PhpSpreadsheet\IOFactory::createWriter($objPHPExcel, 'Xls');
         $objWriter->save('php://output');
         exit;
     }

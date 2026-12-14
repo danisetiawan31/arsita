@@ -21,17 +21,33 @@ class Jadwal extends CI_Controller
         $this->db_siap  = $this->load->database('siap', TRUE);
     }
 
+    private function parse_positive_int($value, $min = 1, $max = PHP_INT_MAX)
+    {
+        if (is_int($value) || (is_string($value) && ctype_digit($value))) {
+            $int = (int) $value;
+            if ($int >= $min && $int <= $max) {
+                return $int;
+            }
+        }
+        return null;
+    }
+
+    private function read_filter_params()
+    {
+        $bulan = $this->parse_positive_int($this->input->get('bulan'), 1, 12) ?? (int) date('m');
+        $tahun = $this->parse_positive_int($this->input->get('tahun'), 2000, 2100) ?? (int) date('Y');
+        $page  = $this->parse_positive_int($this->input->get('page'), 1) ?? 1;
+        $divisi_id  = $this->parse_positive_int($this->input->get('divisi'), 1);
+        $pegawai_id = $this->parse_positive_int($this->input->get('pegawai'), 1);
+
+        return [$bulan, $tahun, $page, $divisi_id, $pegawai_id];
+    }
+
     public function index()
     {
-        $bulan = $this->input->get('bulan') ?? date('m');
-        $tahun = $this->input->get('tahun') ?? date('Y');
-        $page  = $this->input->get('page') ?? 1;
+        [$bulan, $tahun, $page, $divisi_id, $pegawai_id] = $this->read_filter_params();
         $limit = 10; // jumlah karyawan per halaman
         $offset = ($page - 1) * $limit;
-
-        // filter divisi & pegawai jika ada
-        $divisi_id = $this->input->get('divisi') ?: null;
-        $pegawai_id = $this->input->get('pegawai') ?: null;
 
         // ambil total karyawan (untuk pagination)
         $this->db_siap->from('karyawan');
@@ -62,15 +78,11 @@ class Jadwal extends CI_Controller
 
     public function ajax_list()
     {
-        $bulan = $this->input->get('bulan') ?? date('m');
-        $tahun = $this->input->get('tahun') ?? date('Y');
-        $shift = $this->input->get('shift') ?: null; // shift filter
-        $page  = $this->input->get('page') ?? 1;
+        [$bulan, $tahun, $page, $divisi_id, $pegawai_id] = $this->read_filter_params();
+        $shiftRaw = $this->input->get('shift');
+        $shift = is_string($shiftRaw) && trim($shiftRaw) !== '' ? trim($shiftRaw) : null;
         $limit = 10;
         $offset = ($page - 1) * $limit;
-
-        $divisi_id  = $this->input->get('divisi') ?: null;
-        $pegawai_id = $this->input->get('pegawai') ?: null;
 
         // ambil total karyawan sesuai filter (untuk pagination)
         $this->db_siap->from('karyawan');
@@ -89,6 +101,9 @@ class Jadwal extends CI_Controller
         $this->db_siap->limit($limit, $offset);
         $karyawan = $this->db_siap->get()->result();
 
+        $firstDay = sprintf('%04d-%02d-01', $tahun, $bulan);
+        $lastDay  = date('Y-m-t', strtotime($firstDay));
+
         // ambil jadwal tiap karyawan sesuai bulan, tahun, shift
         foreach ($karyawan as &$k) {
             $this->db->from('jadwal_kerja');
@@ -105,15 +120,8 @@ class Jadwal extends CI_Controller
             $this->db->where('status', 'Disetujui');
 
             // cuti yang overlap bulan & tahun aktif
-            $this->db->where("
-                (
-                    (MONTH(tgl_mulai) = {$bulan} AND YEAR(tgl_mulai) = {$tahun})
-                    OR
-                    (MONTH(tgl_selesai) = {$bulan} AND YEAR(tgl_selesai) = {$tahun})
-                    OR
-                    (tgl_mulai <= '{$tahun}-{$bulan}-01' AND tgl_selesai >= '{$tahun}-{$bulan}-01')
-                )
-            ", null, false);
+            $this->db->where('tgl_mulai <=', $lastDay);
+            $this->db->where('tgl_selesai >=', $firstDay);
 
             $cuti = $this->db->get()->result();
             $k->cuti = $cuti;
@@ -135,10 +143,11 @@ class Jadwal extends CI_Controller
 
     public function ajax_jumlah_hari()
     {
-        $karyawan_id = $this->input->get('karyawan_id');
-        $bulan = $this->input->get('bulan');
-        $tahun = $this->input->get('tahun');
-        $shift = $this->input->get('shift') ?: null;
+        $karyawan_id = $this->parse_positive_int($this->input->get('karyawan_id'), 1);
+        $bulan = $this->parse_positive_int($this->input->get('bulan'), 1, 12);
+        $tahun = $this->parse_positive_int($this->input->get('tahun'), 2000, 2100);
+        $shiftRaw = $this->input->get('shift');
+        $shift = is_string($shiftRaw) && trim($shiftRaw) !== '' ? trim($shiftRaw) : null;
 
         if (!$karyawan_id || !$bulan || !$tahun) {
             echo json_encode(['status' => false]);
@@ -386,6 +395,11 @@ class Jadwal extends CI_Controller
 
     public function delete()
     {
+        if (strtoupper((string) $this->input->method(true)) !== 'POST') {
+            show_error('Method Not Allowed', 405);
+            return;
+        }
+
         $id = $this->input->post('id');
 
         $jadwal = $this->Jadwal_model->get_by_id($id);

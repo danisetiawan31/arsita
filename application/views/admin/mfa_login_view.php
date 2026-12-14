@@ -6,7 +6,7 @@
     <title>Verifikasi OTP - ARSITA</title>
     <meta name="viewport" content="width=device-width, initial-scale=1">
 
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" integrity="sha384-/o6I2CkkWC//PSjvWC/eYN7l3xM3tJm8ZzVkCOfp//W05QcE3mlGskpoHB6XqI+B" crossorigin="anonymous">
 
     <style>
         body {
@@ -194,6 +194,9 @@
             <?php endif; ?>
 
             <form method="post" action="<?= site_url('admin/login/mfa_proses') ?>">
+                <?php if (isset($this->security)): ?>
+                    <input type="hidden" name="<?= htmlspecialchars($this->security->get_csrf_token_name(), ENT_QUOTES, 'UTF-8') ?>" value="<?= htmlspecialchars($this->security->get_csrf_hash(), ENT_QUOTES, 'UTF-8') ?>">
+                <?php endif; ?>
                 <input type="text"
                     name="otp"
                     maxlength="6"

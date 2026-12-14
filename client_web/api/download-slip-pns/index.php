@@ -2,7 +2,34 @@
 date_default_timezone_set('Asia/Jakarta');
 
 define('BASEPATH', true);
-define('ENVIRONMENT', 'development');
+define('ENVIRONMENT', getenv('CI_ENV') ?: 'production');
+if (ENVIRONMENT !== 'development') {
+    ini_set('display_errors', '0');
+    error_reporting(E_ALL & ~E_NOTICE & ~E_DEPRECATED);
+}
+
+if (is_file(__DIR__ . '/../../../application/config/constants.php')) {
+    require_once __DIR__ . '/../../../application/config/constants.php';
+}
+if (!defined('SLIP_SECRET_KEY') && getenv('SLIP_SECRET_KEY')) {
+    define('SLIP_SECRET_KEY', getenv('SLIP_SECRET_KEY'));
+}
+require_once __DIR__ . '/../../../application/libraries/Slip_signature.php';
+
+$periodeRaw = trim((string) ($_GET['periode'] ?? ''));
+$nip        = trim((string) ($_GET['nip'] ?? ''));
+$exp        = $_GET['exp'] ?? '';
+$sig        = $_GET['sig'] ?? '';
+
+if (!preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $periodeRaw)
+    || $nip === ''
+    || !Slip_signature::verify('pns', $nip, $periodeRaw, $exp, $sig)) {
+    @error_log(sprintf('[ARSITA slip] rejected type=pns periode=%s ip=%s', preg_replace('/[^0-9-]/', '', $periodeRaw), $_SERVER['REMOTE_ADDR'] ?? '-'));
+    http_response_code(403);
+    header('Content-Type: text/plain; charset=utf-8');
+    exit('Akses ditolak');
+}
+@error_log(sprintf('[ARSITA slip] download type=pns nip=%s periode=%s ip=%s', preg_replace('/[^A-Za-z0-9._-]/', '', $nip), $periodeRaw, $_SERVER['REMOTE_ADDR'] ?? '-'));
 
 require_once __DIR__ . '/../../../application/third_party/dompdf/autoload.inc.php';
 require_once __DIR__ . '/../../../application/config/database.php';
@@ -23,26 +50,14 @@ $conn = new mysqli(
 );
 
 if ($conn->connect_error) {
-    die("Koneksi gagal : " . $conn->connect_error);
+    http_response_code(500);
+    exit('Koneksi database gagal');
 }
 
 /* =========================================================
  * PARAMETER
  * ========================================================= */
-// $periode = $_POST['periode'] ?? '';
-// $nip     = $_POST['nip'] ?? '';
-
-// yang di ubah
-$periode = $_GET['periode'] ?? '';
-$nip     = $_GET['nip'] ?? '';
-
-
-$periode = explode('-', $periode);
-
-if (count($periode) !== 2 || empty($nip)) {
-    die("Parameter tidak lengkap");
-}
-
+$periode = explode('-', $periodeRaw);
 $tahunRequest = (int) $periode[0];
 $bulanRequest = (int) $periode[1];
 
@@ -61,7 +76,8 @@ $stmt = $conn->prepare("
     LIMIT 1
 ");
 if (!$stmt) {
-    die("SQL Error : " . $conn->error);
+    http_response_code(500);
+    exit('Gagal menyiapkan query');
 }
 $stmt->bind_param(
     "iis",
@@ -76,7 +92,8 @@ $result = $stmt->get_result();
 $slip   = $result->fetch_object();
 
 if (!$slip) {
-    die("Slip gaji tidak ditemukan");
+    http_response_code(404);
+    exit("Slip gaji tidak ditemukan");
 }
 
 /* =========================================================
@@ -191,9 +208,9 @@ ob_start();
 
 <?php
 
-$nama = htmlspecialchars($slip->nama_asli ?? '');
-$nip  = htmlspecialchars($slip->nip ?? '');
-$jabatan = htmlspecialchars($slip->jabatan ?? '');
+$nama = e($slip->nama_asli ?? '');
+$nip  = e($slip->nip ?? '');
+$jabatan = e($slip->jabatan ?? '');
 
 /*
  * Jika database Anda mempunyai kolom golongan,
@@ -201,7 +218,7 @@ $jabatan = htmlspecialchars($slip->jabatan ?? '');
  *
  * $golongan = htmlspecialchars($slip->golongan ?? '');
  */
-$golongan = htmlspecialchars($slip->golongan ?? '-');
+$golongan = e($slip->golongan ?? '-');
 
 ?>
 
@@ -885,7 +902,7 @@ $html = ob_get_clean();
 
 $options = new Options();
 
-$options->set('isRemoteEnabled', true);
+$options->set('isRemoteEnabled', false);
 $options->set('isHtml5ParserEnabled', true);
 $options->set('defaultFont', 'DejaVu Sans');
 

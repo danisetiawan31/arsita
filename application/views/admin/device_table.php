@@ -23,12 +23,12 @@
                         <?php if ($d->device_id === '-'): ?>
                             -
                         <?php else: ?>
-
-                            <a href="<?= site_url('admin/device/reset/' . $d->karyawan_id) ?>"
-                                class="btn-reset"
-                                onclick="return confirm('Reset device karyawan ini?')">
-                                Reset
-                            </a>
+                            <form method="post" action="<?= site_url('admin/device/reset/' . (int) $d->karyawan_id) ?>" style="display:inline;" onsubmit="return confirm('Reset device karyawan ini?')">
+                                <?php if (isset($this->security)): ?>
+                                    <input type="hidden" name="<?= htmlspecialchars($this->security->get_csrf_token_name(), ENT_QUOTES, 'UTF-8') ?>" value="<?= htmlspecialchars($this->security->get_csrf_hash(), ENT_QUOTES, 'UTF-8') ?>">
+                                <?php endif; ?>
+                                <button type="submit" class="btn-reset" style="border:none; cursor:pointer;">Reset</button>
+                            </form>
                         <?php endif; ?>
                     </td>
                 </tr>

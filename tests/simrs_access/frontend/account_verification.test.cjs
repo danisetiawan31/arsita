@@ -50,9 +50,21 @@ function harness(initial = listing(), responder = null, runtime = {}) {
     for (const id of ["verifyOverlay", "dialogError", "notice", "policyOverlay", "policyError"]) document.getElementById(id).hidden = true;
     document.getElementById("mappingStatus").value = "all";
     let phpExpression = 0;
-    const values = [clone(initial), "/index.php/admin/simrs_account_verification/data", "/index.php/admin/simrs_account_verification/verify", "/index.php/admin/simrs_account_verification/policy"];
-    const executable = script.replace(/<\?=[\s\S]*?\?>/g, () => JSON.stringify(values[phpExpression++]));
-    assert.equal(phpExpression, 4);
+    const values = [
+        clone(initial),
+        "/index.php/admin/simrs_account_verification/data",
+        "/index.php/admin/simrs_account_verification/verify",
+        "/index.php/admin/simrs_account_verification/policy",
+        "csrf_test_name",
+        "ci_csrf_hash_fixture",
+        "csrf_test_name",
+        "ci_csrf_hash_fixture"
+    ];
+    const executable = script
+        .replace(/<\?php\s+if\s*\(.*?\):\s*\?>/g, "")
+        .replace(/<\?php\s+endif;\s*\?>/g, "")
+        .replace(/<\?=[\s\S]*?\?>/g, () => JSON.stringify(values[phpExpression++]));
+    assert.equal(phpExpression, 8);
     const fetch = async (url, options) => {
         calls.push({ url, method: options.method || "GET", body: options.body ? new URLSearchParams(options.body) : null, options });
         const response = responder ? await responder(calls[calls.length - 1], calls.length) : reply(clone(initial));
@@ -107,7 +119,7 @@ test("opening one row is explicit confirmation, not an automatic verify POST", a
     const h = harness();
     await h.open();
     assert.equal(h.nodes.verifyOverlay.hidden, false);
-    assert.equal(h.nodes.selectedDoctor.textContent, "Dokter Fixture");
+    assert.equal(h.nodes.selectedDoctor.textContent, "ARSITA: Dokter Fixture");
     assert.equal(h.calls.length, 0);
     await h.nodes.cancelVerify.fire("click");
     assert.equal(h.nodes.verifyOverlay.hidden, true);
@@ -119,9 +131,10 @@ test("verification sends only CSRF and selected ARSITA doctor ID", async () => {
     const h = harness(input, call => call.method === "POST" ? reply({ status: "verified", item: {} }, "Akun berhasil diverifikasi.") : reply(input));
     await h.open(); await h.submit();
     const posted = h.calls.find(call => call.method === "POST");
-    assert.deepEqual([...posted.body.keys()].sort(), ["csrf_token", "karyawan_id"]);
+    assert.deepEqual([...posted.body.keys()].sort(), ["csrf_test_name", "csrf_token", "karyawan_id"]);
     assert.equal(posted.body.get("karyawan_id"), "101");
     assert.equal(posted.body.get("csrf_token"), "a".repeat(64));
+    assert.equal(posted.body.get("csrf_test_name"), "ci_csrf_hash_fixture");
     assert.equal(posted.options.credentials, "same-origin");
     assert.equal(posted.options.cache, "no-store");
     assert.match(h.nodes.notice.textContent, /berhasil diverifikasi/);
@@ -153,7 +166,7 @@ test("doctor names, status messages and setup notices render as plain text", asy
     assert.match(h.nodes.doctorRows.textContent, /<img src=x/);
     assert.equal(h.nodes.doctorRows.querySelectorAll("img").length, 0);
     assert.equal(h.nodes.doctorRows.querySelectorAll("script").length, 0);
-    await h.open(); assert.equal(h.nodes.selectedDoctor.textContent, name);
+    await h.open(); assert.equal(h.nodes.selectedDoctor.textContent, "ARSITA: " + name);
 });
 
 test("a mistakenly unmasked display field is masked before rendering", () => {
@@ -359,9 +372,10 @@ test("saving No sends only the selected doctor, CSRF, semantic no and captured p
     await h.openPolicy(); await h.choosePolicy("no"); await h.savePolicy();
     const post = h.calls[0];
     assert.equal(post.url, "/index.php/admin/simrs_account_verification/policy");
-    assert.deepEqual([...post.body.keys()].sort(), ["csrf_token", "expected_policy", "karyawan_id", "qr_required"]);
+    assert.deepEqual([...post.body.keys()].sort(), ["csrf_test_name", "csrf_token", "expected_policy", "karyawan_id", "qr_required"]);
     assert.equal(post.body.get("karyawan_id"), "101");
     assert.equal(post.body.get("csrf_token"), "a".repeat(64));
+    assert.equal(post.body.get("csrf_test_name"), "ci_csrf_hash_fixture");
     assert.equal(post.body.get("qr_required"), "no");
     assert.equal(post.body.get("expected_policy"), "required");
     assert.equal(post.body.has("ST_AKSES_SIMRS"), false);

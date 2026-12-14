@@ -812,7 +812,18 @@ $json_flags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON
 
             var tr=element('tr'), name=element('td',undefined,'doctor-name'), identity=element('div',undefined,'doctor-identity'), avatar=element('div',undefined,'doctor-avatar');
 
-            avatar.appendChild(icon('fa-user-doctor'));identity.appendChild(avatar);identity.appendChild(element('span',label(row.nama)));name.appendChild(identity);
+            var nameText=element('div'), arsitaLabel=element('div',label(row.nama));
+            nameText.appendChild(arsitaLabel);
+            if(row.candidate_nama){
+                var simrsLabel=element('div','SIMRS: '+label(row.candidate_nama),'subtext');
+                nameText.appendChild(simrsLabel);
+                if(row.name_mismatch===true){
+                    var mismatchWarn=element('span','Nama berbeda (ARSITA vs SIMRS)','badge problem');
+                    mismatchWarn.style.marginTop='4px';
+                    nameText.appendChild(mismatchWarn);
+                }
+            }
+            avatar.appendChild(icon('fa-user-doctor'));identity.appendChild(avatar);identity.appendChild(nameText);name.appendChild(identity);
 
             tr.appendChild(element('td',String((paging.current-1)*paging.size+index+1),'number')); tr.appendChild(name);
 
@@ -929,9 +940,16 @@ $json_flags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON
 
     function openVerification(row) {
 
-        if(!canVerify(row) || !nodes.policyOverlay.hidden)return;selected={karyawan_id:String(row.karyawan_id),nama:label(row.nama)};lastFocus=document.activeElement;
+        if(!canVerify(row) || !nodes.policyOverlay.hidden)return;selected={karyawan_id:String(row.karyawan_id),nama:label(row.nama),candidate_nama:row.candidate_nama?label(row.candidate_nama):null,name_mismatch:row.name_mismatch===true};lastFocus=document.activeElement;
 
-        nodes.selectedDoctor.textContent=selected.nama;nodes.dialogError.hidden=true;nodes.dialogError.textContent='';nodes.verifyOverlay.hidden=false;nodes.confirmVerify.focus();
+        nodes.selectedDoctor.textContent='ARSITA: '+selected.nama+(selected.candidate_nama?' | SIMRS: '+selected.candidate_nama:'');
+        if(selected.name_mismatch){
+            nodes.dialogError.textContent='Peringatan: Nama di ARSITA berbeda dengan nama dokter SIMRS. Pastikan identitas benar sebelum memverifikasi.';
+            nodes.dialogError.hidden=false;
+        } else {
+            nodes.dialogError.hidden=true;nodes.dialogError.textContent='';
+        }
+        nodes.verifyOverlay.hidden=false;nodes.confirmVerify.focus();
 
     }
 
@@ -967,7 +985,7 @@ $json_flags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON
 
         event.preventDefault();if(busy || refreshing || !selectedPolicy || !policyChanged() || accessDenied || verificationUncertain)return;
 
-        var body=new URLSearchParams();body.set('csrf_token',state.csrf_token || '');body.set('karyawan_id',selectedPolicy.karyawan_id);body.set('qr_required',nodes.policyChoice.value);body.set('expected_policy',selectedPolicy.expected_policy);
+        var body=new URLSearchParams();body.set('csrf_token',state.csrf_token || '');<?php if (isset($this->security)): ?>body.set(<?= json_encode($this->security->get_csrf_token_name(), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?>,<?= json_encode($this->security->get_csrf_hash(), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?>);<?php endif; ?>body.set('karyawan_id',selectedPolicy.karyawan_id);body.set('qr_required',nodes.policyChoice.value);body.set('expected_policy',selectedPolicy.expected_policy);
 
         busy=true;nodes.policyError.hidden=true;updateControls();
 
@@ -989,7 +1007,7 @@ $json_flags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON
 
         event.preventDefault();if(busy || refreshing || !selected || !state.ready || accessDenied || verificationUncertain)return;
 
-        var body=new URLSearchParams();body.set('csrf_token',state.csrf_token || '');body.set('karyawan_id',selected.karyawan_id);
+        var body=new URLSearchParams();body.set('csrf_token',state.csrf_token || '');<?php if (isset($this->security)): ?>body.set(<?= json_encode($this->security->get_csrf_token_name(), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?>,<?= json_encode($this->security->get_csrf_hash(), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?>);<?php endif; ?>body.set('karyawan_id',selected.karyawan_id);
 
         busy=true;nodes.dialogError.hidden=true;updateControls();
 

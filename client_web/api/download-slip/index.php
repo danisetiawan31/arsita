@@ -1,7 +1,35 @@
 <?php
 date_default_timezone_set('Asia/Jakarta');
 define('BASEPATH', true);
-define('ENVIRONMENT', 'development');
+define('ENVIRONMENT', getenv('CI_ENV') ?: 'production');
+if (ENVIRONMENT !== 'development') {
+    ini_set('display_errors', '0');
+    error_reporting(E_ALL & ~E_NOTICE & ~E_DEPRECATED);
+}
+
+if (is_file(__DIR__ . '/../../../application/config/constants.php')) {
+    require_once __DIR__ . '/../../../application/config/constants.php';
+}
+if (!defined('SLIP_SECRET_KEY') && getenv('SLIP_SECRET_KEY')) {
+    define('SLIP_SECRET_KEY', getenv('SLIP_SECRET_KEY'));
+}
+require_once __DIR__ . '/../../../application/libraries/Slip_signature.php';
+
+$periodeRaw = trim((string) ($_GET['periode'] ?? ''));
+$nip        = trim((string) ($_GET['nip'] ?? ''));
+$exp        = $_GET['exp'] ?? '';
+$sig        = $_GET['sig'] ?? '';
+
+if (!preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $periodeRaw)
+    || $nip === ''
+    || !Slip_signature::verify('blu', $nip, $periodeRaw, $exp, $sig)) {
+    @error_log(sprintf('[ARSITA slip] rejected type=blu periode=%s ip=%s', preg_replace('/[^0-9-]/', '', $periodeRaw), $_SERVER['REMOTE_ADDR'] ?? '-'));
+    http_response_code(403);
+    header('Content-Type: text/plain; charset=utf-8');
+    exit('Akses ditolak');
+}
+@error_log(sprintf('[ARSITA slip] download type=blu nip=%s periode=%s ip=%s', preg_replace('/[^A-Za-z0-9._-]/', '', $nip), $periodeRaw, $_SERVER['REMOTE_ADDR'] ?? '-'));
+
 require_once __DIR__ . '/../../../application/third_party/dompdf/autoload.inc.php';
 
 use Dompdf\Dompdf;
@@ -19,17 +47,11 @@ $conn = new mysqli(
 );
 
 if ($conn->connect_error) {
-    die("Koneksi gagal : " . $conn->connect_error);
+    http_response_code(500);
+    exit('Koneksi database gagal');
 }
 
-// Menggunakan $_GET karena data dikirim lewat parameter URL
-$periode = explode('-', $_GET['periode'] ?? '');
-$nip = $_GET['nip'] ?? '';
-
-if (count($periode) != 2 || empty($nip)) {
-    die("Parameter tidak lengkap");
-}
-
+$periode = explode('-', $periodeRaw);
 $tahun = (int)$periode[0];
 $bulan = (int)$periode[1];
 
@@ -43,15 +65,17 @@ $stmt = $conn->prepare("
     LIMIT 1
 ");
 if (!$stmt) {
-    die("SQL Error : " . $conn->error);
+    http_response_code(500);
+    exit('Gagal menyiapkan query');
 }
-$stmt->bind_param("sss", $bulan, $tahun, $nip);
+$stmt->bind_param("iis", $bulan, $tahun, $nip);
 $stmt->execute();
 
 $slip = $stmt->get_result()->fetch_object();
 
 if(!$slip){
-    die("Slip tidak ditemukan");
+    http_response_code(404);
+    exit("Slip tidak ditemukan");
 }
 
 ob_start();
@@ -221,13 +245,13 @@ PERIODE :
 <tr>
 <td width="120">Nama</td>
 <td width="10">:</td>
-<td><?= $slip->nama_asli ?></td>
+<td><?= htmlspecialchars((string) ($slip->nama_asli ?? ''), ENT_QUOTES, 'UTF-8') ?></td>
 </tr>
 
 <tr>
 <td>Jabatan</td>
 <td>:</td>
-<td><?= $slip->jabat ?></td>
+<td><?= htmlspecialchars((string) ($slip->jabat ?? ''), ENT_QUOTES, 'UTF-8') ?></td>
 </tr>
 </table>
 
@@ -349,7 +373,7 @@ PENERIMAAN BERSIH (Total (A) - Total (B)) :
 $html = ob_get_clean();
 
 $options = new Options();
-$options->set('isRemoteEnabled', true);
+$options->set('isRemoteEnabled', false);
 $options->set('isHtml5ParserEnabled', true);
 $options->set('defaultFont', 'DejaVu Sans');
 

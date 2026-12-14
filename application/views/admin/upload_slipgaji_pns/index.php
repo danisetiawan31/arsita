@@ -22,10 +22,10 @@ if (empty($error_message)) {
     <link rel="shortcut icon" href="<?= base_url('assets/image/favicon.ico') ?>">
 
     <!-- CSS Libraries -->
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
-    <link rel="stylesheet" href="https://cdn.datatables.net/1.13.6/css/dataTables.bootstrap5.min.css">
+    <link href="<?= base_url('assets/vendor/bootstrap/bootstrap.min.css') ?>" rel="stylesheet">
+    <link href="<?= base_url('assets/vendor/select2/select2.min.css') ?>" rel="stylesheet" />
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" integrity="sha384-PPIZEGYM1v8zp5Py7UjFb79S58UeqCL9pYVnVPURKEqvioPROaVAJKKLzvH2rDnI" crossorigin="anonymous">
+    <link rel="stylesheet" href="<?= base_url('assets/vendor/datatables/dataTables.bootstrap5.min.css') ?>">
 
     <style>
         :root {
@@ -506,12 +506,12 @@ if (empty($error_message)) {
     </div>
 
     <!-- JS Libraries (Diletakkan di Bawah) -->
-    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
-    <script src="https://cdn.datatables.net/1.13.6/js/jquery.dataTables.min.js"></script>
-    <script src="https://cdn.datatables.net/1.13.6/js/dataTables.bootstrap5.min.js"></script>
+    <script src="<?= base_url('assets/vendor/jquery/jquery-3.7.1.min.js') ?>"></script>
+    <script src="<?= base_url('assets/vendor/bootstrap/bootstrap.bundle.min.js') ?>"></script>
+    <script src="<?= base_url('assets/vendor/select2/select2.min.js') ?>"></script>
+    <script src="<?= base_url('assets/vendor/sweetalert2/sweetalert2.all.min.js') ?>"></script>
+    <script src="<?= base_url('assets/vendor/datatables/dataTables.min.js') ?>"></script>
+    <script src="<?= base_url('assets/vendor/datatables/dataTables.bootstrap5.min.js') ?>"></script>
 
     <script>
         $(document).ready(function() {
@@ -537,7 +537,7 @@ if (empty($error_message)) {
                     { "targets": 3, "width": "2%", "className": "text-center", "orderable": false }  // Kolom Aksi
                 ],
                 "language": {
-                    "url": "https://cdn.datatables.net/plug-ins/1.13.6/i18n/id.json"
+                    "url": "<?= base_url('assets/vendor/datatables/id.json') ?>"
                 }
             });
 
@@ -594,7 +594,16 @@ if (empty($error_message)) {
                             customClass: { popup: 'swal-user-management' },
                             didOpen: function() { Swal.showLoading(); }
                         });
-                        window.location.href = deleteUrl;
+                        var form = document.createElement('form');
+                        form.method = 'POST';
+                        form.action = deleteUrl;
+                        var csrf = document.createElement('input');
+                        csrf.type = 'hidden';
+                        csrf.name = "<?= $this->security->get_csrf_token_name(); ?>";
+                        csrf.value = "<?= $this->security->get_csrf_hash(); ?>";
+                        form.appendChild(csrf);
+                        document.body.appendChild(form);
+                        form.submit();
                     }
                 });
             });

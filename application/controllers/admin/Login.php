@@ -14,6 +14,10 @@ class Login extends CI_Controller
 
     public function proses()
     {
+        if (isset($this->load)) {
+            $this->load->library('Auth_throttle');
+        }
+
         $username = $this->input->post('username', true);
         $password = $this->input->post('password', true);
 
@@ -23,23 +27,63 @@ class Login extends CI_Controller
             return;
         }
 
-        // 🔥 ambil user tanpa filter role
+        $ip = is_object($this->input) && method_exists($this->input, 'ip_address')
+            ? (string) $this->input->ip_address()
+            : '0.0.0.0';
+        $identifier = strtolower(trim((string) $username));
+
+        if (isset($this->auth_throttle) && !$this->auth_throttle->check_admin_allowed($this->db, $ip, $identifier, 'password')) {
+            if (function_exists('log_message')) {
+                log_message('info', 'Admin password login throttled identifier=' . $identifier . ' ip=' . $ip);
+            }
+            $this->session->set_flashdata('error', 'Terlalu banyak percobaan login gagal. Coba lagi nanti.');
+            redirect('admin/login');
+            return;
+        }
+
+        // ambil user tanpa filter role
         $user = $this->db
             ->where('username', $username)
             ->get('users')
             ->row();
 
         if (!$user || !password_verify($password, $user->password)) {
+            if (isset($this->auth_throttle)) {
+                $this->auth_throttle->record_admin_failure($this->db, $ip, $identifier, 'password');
+            }
+            if (function_exists('log_message')) {
+                log_message('info', 'Admin password login failed identifier=' . $identifier . ' ip=' . $ip);
+            }
             $this->session->set_flashdata('error', 'Login gagal');
             redirect('admin/login');
             return;
+        }
+
+        if (isset($this->auth_throttle)) {
+            $this->auth_throttle->clear_admin_failures($this->db, $ip, $identifier, 'password');
         }
 
         // =============================
         // CEK MFA
         // =============================
         if (empty($user->mfa_secret) || $user->mfa_enabled == 0) {
+            if (!property_exists($user, 'mfa_enroll_token_hash') || !property_exists($user, 'mfa_enroll_expires_at')) {
+                $this->session->set_flashdata('error', 'Kolom aktivasi MFA belum tersedia. Hubungi pengelola sistem.');
+                redirect('admin/login');
+                return;
+            }
 
+            $hasValidToken = !empty($user->mfa_enroll_token_hash)
+                && !empty($user->mfa_enroll_expires_at)
+                && strtotime($user->mfa_enroll_expires_at) > time();
+
+            if (!$hasValidToken) {
+                $this->session->set_flashdata('error', 'Aktivasi MFA memerlukan kode satu kali yang valid dari Admin atau CLI.');
+                redirect('admin/login');
+                return;
+            }
+
+            $this->session->unset_userdata(['tmp_setup_mfa_verified', 'tmp_setup_mfa_secret']);
             $this->session->set_userdata([
                 'tmp_setup_mfa' => $user->id
             ]);
@@ -76,12 +120,24 @@ class Login extends CI_Controller
     public function mfa_proses()
     {
         $this->load->library('GoogleAuthenticator');
+        $this->load->library('Auth_throttle');
 
         $userId = $this->session->userdata('tmp_user_id');
         $otp    = $this->input->post('otp', true);
 
         if (!$userId || !$otp) {
             redirect('admin/login');
+            return;
+        }
+
+        $ip = is_object($this->input) && method_exists($this->input, 'ip_address')
+            ? (string) $this->input->ip_address()
+            : '0.0.0.0';
+        $otpIdentifier = 'user:' . (int) $userId;
+
+        if (isset($this->auth_throttle) && !$this->auth_throttle->check_admin_allowed($this->db, $ip, $otpIdentifier, 'otp')) {
+            $this->session->set_flashdata('error', 'Terlalu banyak percobaan OTP salah. Coba lagi nanti.');
+            redirect('admin/login/mfa');
             return;
         }
 
@@ -95,32 +151,80 @@ class Login extends CI_Controller
             return;
         }
 
-        $check = $this->googleauthenticator->verifyCode(
-            $user->mfa_secret,
-            $otp,
-            2
-        );
+        $matchedStep = null;
+        if (method_exists($this->googleauthenticator, 'verifyCodeWithStep')) {
+            $lastStep = property_exists($user, 'last_otp_step') ? $user->last_otp_step : null;
+            $matchedStep = $this->googleauthenticator->verifyCodeWithStep(
+                $user->mfa_secret,
+                (string) $otp,
+                1,
+                $lastStep
+            );
+            $check = ($matchedStep !== false);
+        } else {
+            $check = $this->googleauthenticator->verifyCode(
+                $user->mfa_secret,
+                $otp,
+                1
+            );
+        }
 
         if (!$check) {
-            $this->session->set_flashdata('error', 'OTP salah');
+            if (isset($this->auth_throttle)) {
+                $this->auth_throttle->record_admin_failure($this->db, $ip, $otpIdentifier, 'otp');
+            }
+            if (function_exists('log_message')) {
+                log_message('info', 'Admin OTP verification failed user_id=' . (int) $userId . ' ip=' . $ip);
+            }
+            $this->session->set_flashdata('error', 'OTP salah atau sudah digunakan');
             redirect('admin/login/mfa');
             return;
         }
 
-        // =============================
-        // LOGIN BERHASIL
-        // =============================
-        $this->session->sess_regenerate(TRUE);
+        if (isset($this->auth_throttle)) {
+            $this->auth_throttle->clear_admin_failures($this->db, $ip, $otpIdentifier, 'otp');
+        }
+
+        $extraUpdate = [];
+        if ($matchedStep !== null && property_exists($user, 'last_otp_step')) {
+            $extraUpdate['last_otp_step'] = (int) $matchedStep;
+        }
+
+        self::complete_mfa_session($this, $user, $extraUpdate);
+
+        $this->session->unset_userdata('tmp_user_id');
+
+        // redirect sesuai role
+        $this->_redirect_by_role();
+    }
+
+    /**
+     * Block internal static helpers (e.g. complete_mfa_session) from direct URL routing.
+     */
+    public function _remap($method, $params = [])
+    {
+        if (strcasecmp((string) $method, 'complete_mfa_session') === 0
+            || strncmp((string) $method, '_', 1) === 0
+            || !method_exists($this, (string) $method)) {
+            show_404();
+            return;
+        }
+        call_user_func_array([$this, $method], $params);
+    }
+
+    /**
+     * Issues rotated session + DB token with strict role-based privilege flags.
+     */
+    public static function complete_mfa_session($ci, $user, $extraUpdate = [])
+    {
+        $ci->session->sess_regenerate(TRUE);
 
         $sessionToken = bin2hex(random_bytes(32));
+        $update = array_merge(['token' => $sessionToken], $extraUpdate);
 
-        // update token device
-        $this->db->where('id', $user->id)->update('users', [
-            'token' => $sessionToken
-        ]);
+        $ci->db->where('id', $user->id)->update('users', $update);
 
-        // simpan session login
-        $this->session->set_userdata([
+        $ci->session->set_userdata([
             'login'         => true,
             'admin_login'   => ($user->role == 'admin'),
             'user_login'    => ($user->role == 'user'),
@@ -131,11 +235,6 @@ class Login extends CI_Controller
             'role'          => $user->role,
             'session_token' => $sessionToken
         ]);
-
-        $this->session->unset_userdata('tmp_user_id');
-
-        // redirect sesuai role
-        $this->_redirect_by_role();
     }
 
     // =============================
