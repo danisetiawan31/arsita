@@ -1,0 +1,74 @@
+# Project instructions
+
+## Security warning
+
+Copies of this code have contained planted web shells. Do not run, serve or deploy a tree, and do not stage files with `git add .`, until it has been checked for PHP files that do not belong to the application.
+
+## Do not change the project's code
+
+Do not edit, add or delete application files unless the user asks for it. Put AI-agent artifacts (reports, notes, plans, scripts, proposed changes) in `.agents/`. Proposed code changes go to `.agents/changes/<same path>` with a patch.
+
+## What this is
+
+ARSITA: a hospital staff attendance system (QR + GPS) on CodeIgniter 3, extended with doctor sign-in to the separate SIMRS application, leave, scheduling, recaps and salary slips. UI text, messages and reports are in Indonesian.
+
+`readme.rst`/`composer.json` are stock CodeIgniter and say nothing about this app. There is no build step, linter or PHPUnit setup (`composer test:coverage` points at a missing directory).
+
+## Commands
+
+```bash
+php -l path/to/file.php                                   # syntax check
+php tests/simrs_access/run.php                            # core SIMRS access suite
+php tests/simrs_access/<name>.test.php                    # one PHP suite
+for f in tests/*/*.test.php tests/simrs_access/run.php; do php "$f" || echo "FAIL $f"; done
+node --test tests/*/frontend/*.test.cjs                   # all JS unit tests
+node --test tests/simrs_access/frontend/<name>.test.cjs   # one JS suite
+```
+
+Tests are standalone scripts with in-memory fakes: no framework bootstrap, database or network. Keep new ones that way.
+
+Known failures:
+- Suites that load SIMRS source default to a Windows network share. Most PHP ones take another path as the first argument, and some read `SIMRS_SOURCE_ROOT`; `desktop_card.test.cjs` hardcodes it.
+- `doctor_attendance_excel.test.php` hits a parse error on PHP 8.5: the bundled PHPExcel predates PHP 8. The server runs PHP 7.4 (SIMRS runs 5.3).
+- Three tolerance-display tests in `scan_simrs.test.cjs` fail (cause not confirmed).
+
+`*_browser_smoke.cjs` files need prepared fixtures and overwrite the committed screenshots.
+
+## Live systems
+
+- `config.php`, `database.php`, `client_web/js/app.js`, `app_tracking.js` and `scan.html` point at the production URL or a LAN database. Do not run the app as it stands for local development.
+- The server is Windows: match filename case exactly, because other systems are case-sensitive.
+- Schema changes for the server are written as SQL files (`database/`, `application/migrations/sql/`) and applied by hand. CI migrations are not used.
+
+## Architecture
+
+**Databases** (`config/database.php`):
+- `default` (`db_absen_qr`): attendance, nonces, devices, backend `users`, SIMRS requests and sessions.
+- `siap` (`db_karyawan_qr`): employees, divisions and shift definitions. Loaded per class as `$this->db_siap`.
+- `simrs` (`db_simrs`): the external SIMRS database.
+
+**Three kinds of client**
+- Admin web: `controllers/admin/` + `views/admin/`. Session login with mandatory TOTP (`Login`, `Mfa`).
+- Employee phone web app: static HTML/JS in `client_web/` calling `controllers/api/` with PIN login and a JWT (`Jwt_lib`). `scan.html` handles attendance and account; `scan_simrs.html` handles SIMRS access.
+- QR display screens: `admin/Liveqr`.
+
+**Auth is spread out.** There is no base controller, so each controller guards itself. The `SingleDevice` hook enforces one active session per backend user and limits the `approver_simrs` role to a route allowlist; it lets anonymous requests through. A new route for that role must be added to the allowlist.
+
+**Attendance flow:** `Liveqr::token` stores a nonce in `q_nonces` and signs a short-lived token (`Signature_lib`). `api/Attendance::scan` then checks JWT, bound device (`user_devices`), fake-GPS blacklist, signature, nonce, TTL, geofence (`attendance_locations`) and GPS score, derives the shift from the `divisi` row, writes through `Attendance_model` and marks the nonce used. JWT and QR signatures share the secret in `config/qr_config.php`.
+
+**SIMRS integration** is separate from attendance, with its own secret (`config/simrs_access.php`) and tables:
+- `api/Simrs_access`: phone scans a QR shown by SIMRS (`Simrs_access_token`, `q_nonces_simrs`).
+- `api/Simrs_doctor_login`: doctor signs in to SIMRS from the phone (`Simrs_doctor_login_model`), one active session per doctor.
+- Admin side: `Simrs_account_verification` (map employee to SIMRS doctor, and the per-doctor QR requirement `karyawan.ST_AKSES_SIMRS`: `NULL` = QR required, `1` = password only), `Simrs_access` (approve requests without a phone), `Simrs_access_monitor`, `Rekap_absensi_dokter`.
+- The no-phone and tolerance UI is deliberately hidden; the backend is kept.
+- Half of this lives in the SIMRS application, outside this repository.
+
+SIMRS work has been done without changing the ordinary attendance path (`client_web/js/scan.js`, `api/Attendance.php`, `Attendance_model.php`). Keep it that way unless asked.
+
+## Finding the right file
+
+Many stale copies sit beside live code: `* - Copy*`, `*_ori*`, dated names (`Attendance - 2026-09-08.php`), `views/admin/backup/`, `scan*.html` variants, and `.zip` snapshots in the root and `application/` (older than the code). Edit the unsuffixed file: `Attendance.php`, `scan.html`, `scan_simrs.html`.
+
+`SIMRS_*.md` and `PROFILE_NIK_SIP_IMPLEMENTATION.md` are dated change reports with the design rationale. A newer report overrides an older one.
+
+`uploads/` holds real personal and salary data. Never read it into reports or commit it.
