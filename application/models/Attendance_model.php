@@ -24,6 +24,19 @@ class Attendance_model extends CI_Model
         return $this->db->insert('q_nonces', ['nonce' => $nonce, 'created_at' => $created_at, 'expired_at' => $expired_at]);
     }
 
+    /**
+     * One scan at a time per employee. Without it two QR codes scanned together by the same
+     * person are both judged against the same last record and both become "masuk".
+     * A named lock (not a table lock) so it needs no transaction and is dropped
+     * automatically when the request's database connection closes.
+     * The Android API must take the same lock name: 'arsita_att_<karyawan_id>'.
+     */
+    public function lock_employee($user_id, $timeout = 5)
+    {
+        $row = $this->db->query('SELECT GET_LOCK(?, ?) AS got', ['arsita_att_' . (int) $user_id, (int) $timeout])->row();
+        return $row && (int) $row->got === 1;
+    }
+
     public function mark_nonce_used($nonce)
     {
         // atomic update: only mark if not used yet
@@ -342,7 +355,14 @@ class Attendance_model extends CI_Model
     //     }
     // }
 
-    public function auto_close_shifts($user_id)
+    /**
+     * Closes a forgotten shift. $nonce is the QR the employee just scanned: when given, closing
+     * the shift uses up that QR, in the same transaction, like any other scan.
+     *
+     * @return true|false|null|string true: closed; false/null: nothing to close;
+     *                               'used': the QR was taken by someone else; 'failed': could not save
+     */
+    public function auto_close_shifts($user_id, $nonce = null)
     {
         // ambil absensi masuk terakhir yang belum ada pulang
         $att = $this->db
@@ -419,6 +439,16 @@ class Attendance_model extends CI_Model
         // toleransi 13 jam
         if (time() > $shift_end_ts + 13 * 3600) {
 
+            if ($nonce !== null) {
+                if (!$this->db->trans_begin()) {
+                    return 'failed';
+                }
+                if (!$this->mark_nonce_used($nonce)) {
+                    $this->db->trans_rollback();
+                    return 'used';
+                }
+            }
+
             $this->insert_attendance(
                 $user_id,
                 $att->event_id ?? 'system',
@@ -430,6 +460,13 @@ class Attendance_model extends CI_Model
                 'auto',
                 'Auto pulang shift lupa absen'
             );
+
+            if ($nonce !== null) {
+                if ($this->db->affected_rows() !== 1 || $this->db->trans_status() === false || !$this->db->trans_commit()) {
+                    $this->db->trans_rollback();
+                    return 'failed';
+                }
+            }
 
             return true; // penting
         }
