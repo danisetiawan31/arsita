@@ -5,8 +5,12 @@ class Captcha extends CI_Controller
 {
     public function image()
     {
-        $this->load->helper('string');
-        $kode = strtoupper(random_string('alnum', 5));
+        // no 0/O, 1/I/L: they look alike in this font, and the code is now checked
+        $chars = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+        $kode = '';
+        for ($i = 0; $i < 5; $i++) {
+            $kode .= $chars[random_int(0, strlen($chars) - 1)];
+        }
         $this->session->set_userdata('captcha_code', $kode);
 
         $width  = 120;
@@ -46,6 +50,7 @@ class Captcha extends CI_Controller
         }
 
         header('Content-Type: image/png');
+        header('Cache-Control: no-store');   // the picture must match the code in the session
         imagepng($img);
         imagedestroy($img);
         exit;

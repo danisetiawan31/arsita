@@ -45,6 +45,7 @@ services:
       - ../../application/hooks:/var/www/html/application/hooks:ro
       - ../../application/language:/var/www/html/application/language:ro
       - ../../application/libraries:/var/www/html/application/libraries:ro
+      - ../../application/migrations:/var/www/html/application/migrations:ro
       - ../../application/models:/var/www/html/application/models:ro
       - ../../application/third_party:/var/www/html/application/third_party:ro
       - ../../application/views:/var/www/html/application/views:ro

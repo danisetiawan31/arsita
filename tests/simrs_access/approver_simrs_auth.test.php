@@ -90,6 +90,7 @@ class ApproverRouter {
 class ApproverInput {
     public $values = array();
     public function post($name, $filter = false) { return isset($this->values[$name]) ? $this->values[$name] : null; }
+    public function get($name, $filter = false) { return null; }
 }
 class ApproverAuthenticator {
     public $valid = true; public $verifications = array();
@@ -141,7 +142,7 @@ $blocked = array(array('admin/', 'dashboard', 'count_cuti'), array('admin/', 'si
     array('api/', 'Tracking', 'history'),
     array('api/', 'Auth_karyawan_', 'login_pin'), array('api/nested/', 'Auth', 'login_pin'),
     array('admin/nested/', 'simrs_access', 'index'));
-foreach (array('Users', 'Master', 'Master_Karyawan', 'Liveqr', 'Locations', 'Device', 'Fake_gps_logs', 'Jadwal', 'Jadwal_override',
+foreach (array('Users', 'Master', 'Master_Karyawan', 'Liveqr', 'Kiosk_keys', 'Locations', 'Device', 'Fake_gps_logs', 'Jadwal', 'Jadwal_override',
     'Cuti', 'Rekap', 'Rekap_bulanan', 'Rekap_absensi_dokter', 'Simrs_access_monitor', 'Simrs_account_verification', 'Presensi_manual',
     'Slipgaji', 'Slipgaji_pns', 'Slipgaji_thl', 'Upload_slipgaji', 'Tracking', 'Test') as $controller) {
     $blocked[] = array('admin/', $controller, 'index');
@@ -219,7 +220,8 @@ approver_check(!$fixture->session->destroyed && $fixture->db->reads === 0, 'anon
 
 // Regular password + OTP sign-in must authenticate a restricted account without elevating it.
 $fixture = approver_fixture('approver_simrs', array());
-$fixture->input->values = array('username' => 'petugas_test', 'password' => 'synthetic-password');
+$fixture->input->values = array('username' => 'petugas_test', 'password' => 'synthetic-password', 'captcha' => 'K7M9Q');
+$fixture->session->values['captcha_code'] = 'K7M9Q';
 $login = new Login();
 approver_redirect(function () use ($login) { $login->proses(); }, 'admin/login/mfa', 'restricted password login still requires MFA');
 approver_check($fixture->session->userdata('tmp_user_id') === 17 && !$fixture->session->userdata('login') && !$fixture->db->updates,

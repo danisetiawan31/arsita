@@ -265,9 +265,9 @@
                 <input type="text" name="username" placeholder="Username" required autofocus>
                 <input type="password" name="password" placeholder="Password" required>
                 <div class="captcha-row">
-                    <img src="<?= base_url('captcha/image') ?>" alt="Captcha" title="Klik untuk refresh"
+                    <img src="<?= base_url('captcha/image') ?>?<?= time() ?>" alt="Captcha" title="Klik untuk refresh"
                         onclick="this.src='<?= base_url('captcha/image') ?>?'+Math.random()">
-                    <input type="text" name="captcha" id="captcha" placeholder="Masukkan Kode" required>
+                    <input type="text" name="captcha" id="captcha" placeholder="Masukkan Kode" maxlength="5" autocomplete="off" required>
                 </div>
                 <button type="submit">Masuk</button>
                 <!-- <a href="https://rsup-drsitanala.net/absen_qr/index.php/admin/liveqr" class="login-btn">LiveQRI</a> -->

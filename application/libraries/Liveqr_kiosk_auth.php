@@ -8,6 +8,47 @@ class Liveqr_kiosk_auth
     const COOKIE_NAME = 'arsita_liveqr_kiosk';
     const DEFAULT_TTL_SECONDS = 2592000; // 30 days
 
+    // 8 characters from 31 (no 0/O, 1/I/L): about 8.5e11 keys. Short enough to type on a
+    // screen PC; safe because guesses are limited per address and stored hashes are keyed.
+    const KEY_ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
+    const KEY_LENGTH = 8;
+
+    /** A new random key, e.g. K7M9QX2A. */
+    public static function generate_key()
+    {
+        $key = '';
+        for ($i = 0; $i < self::KEY_LENGTH; $i++) {
+            $key .= self::KEY_ALPHABET[random_int(0, strlen(self::KEY_ALPHABET) - 1)];
+        }
+        return $key;
+    }
+
+    /** K7M9QX2A -> K7M9-QX2A, for showing to a person. */
+    public static function format_key($key)
+    {
+        return substr($key, 0, 4) . '-' . substr($key, 4);
+    }
+
+    /** What a person typed -> the key: upper case, without spaces or hyphens. Null if it cannot be a key. */
+    public static function normalize_key($typed)
+    {
+        $key = preg_replace('/[\s-]+/', '', strtoupper((string) $typed));
+        return preg_match('/^[' . self::KEY_ALPHABET . ']{' . self::KEY_LENGTH . '}$/', $key) === 1 ? $key : null;
+    }
+
+    /** Sends (or, with a past time, clears) the screen cookie. */
+    public static function send_cookie($value, $expires)
+    {
+        $secure = function_exists('is_https') ? is_https() : (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off');
+        setcookie(self::COOKIE_NAME, $value, [
+            'expires'  => (int) $expires,
+            'path'     => '/',
+            'secure'   => $secure,
+            'httponly' => true,
+            'samesite' => 'Lax',
+        ]);
+    }
+
     /**
      * Derives a domain-separated HMAC key from qr_secret.
      *
@@ -24,14 +65,21 @@ class Liveqr_kiosk_auth
     }
 
     /**
-     * Hashes a raw kiosk key for database lookup.
+     * The value stored for a key. Keyed with a secret that is not in the database, so a
+     * copy of the database alone does not let anyone work the short keys out.
+     * Changing qr_secret therefore also makes every key unusable: create new ones.
      *
-     * @param string $rawKey
-     * @return string
+     * @param string $typedKey as typed or generated
+     * @param string $qrSecret
+     * @return string|null null when the key is malformed or there is no secret
      */
-    public static function hash_kiosk_key($rawKey)
+    public static function hash_kiosk_key($typedKey, $qrSecret)
     {
-        return hash('sha256', trim((string) $rawKey));
+        $key = self::normalize_key($typedKey);
+        if ($key === null || (string) $qrSecret === '') {
+            return null;
+        }
+        return hash_hmac('sha256', $key, hash_hmac('sha256', 'liveqr_kiosk_key_v2', (string) $qrSecret, true));
     }
 
     /**

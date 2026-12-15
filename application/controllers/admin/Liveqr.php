@@ -51,23 +51,27 @@ class Liveqr extends CI_Controller
             return null;
         }
 
+        // a key works for its own location only, and only while that location is active
+        $location = empty($kiosk->location_id) ? null : $this->db->get_where('attendance_locations', [
+            'id'        => (int) $kiosk->location_id,
+            'is_active' => 1,
+        ])->row();
+        if (!$location) {
+            return null;
+        }
+
         return [
-            'mode'  => 'kiosk',
-            'id'    => (int) $kiosk->id,
-            'label' => (string) $kiosk->name,
+            'mode'          => 'kiosk',
+            'id'            => (int) $kiosk->id,
+            'label'         => (string) $kiosk->name,
+            'location_id'   => (int) $location->id,
+            'location_name' => (string) $location->name,
         ];
     }
 
-    private function _set_kiosk_cookie($value, $expires)
+    protected function _set_kiosk_cookie($value, $expires)
     {
-        $secure = function_exists('is_https') ? is_https() : (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off');
-        setcookie(Liveqr_kiosk_auth::COOKIE_NAME, $value, [
-            'expires'  => (int) $expires,
-            'path'     => '/',
-            'secure'   => $secure,
-            'httponly' => true,
-            'samesite' => 'Lax',
-        ]);
+        Liveqr_kiosk_auth::send_cookie($value, $expires);
     }
 
     public function index()
@@ -75,6 +79,11 @@ class Liveqr extends CI_Controller
         $auth = $this->_authorize_liveqr();
         if (!$auth) {
             $data['error'] = $this->session->flashdata('liveqr_error');
+            if (isset($_COOKIE[Liveqr_kiosk_auth::COOKIE_NAME])) {
+                // the key was disabled, its location removed, or it expired
+                $this->_set_kiosk_cookie('', time() - 3600);
+                $data['error'] = $data['error'] ?: 'Aktivasi layar ini sudah dicabut atau kedaluwarsa. Masukkan kunci untuk mengaktifkan kembali.';
+            }
             $this->load->view('admin/live_qr_kiosk_login_view', $data);
             return;
         }
@@ -82,9 +91,12 @@ class Liveqr extends CI_Controller
         $data['auth_mode']    = $auth['mode'];
         $data['display_name'] = $auth['label'];
 
-        // ambil lokasi
+        // ambil lokasi: a screen with a key is fixed to its own location
+        $this->db->where('is_active', 1);
+        if ($auth['mode'] === 'kiosk') {
+            $this->db->where('id', $auth['location_id']);
+        }
         $data['locations'] = $this->db
-            ->where('is_active', 1)
             ->order_by('name', 'asc')
             ->get('attendance_locations')
             ->result();
@@ -99,27 +111,42 @@ class Liveqr extends CI_Controller
             return;
         }
 
-        $rawKey = trim((string) $this->input->post('kiosk_key', false));
-        if ($rawKey === '') {
-            $this->session->set_flashdata('liveqr_error', 'Kunci kiosk wajib diisi.');
+        $this->load->library('Auth_throttle');
+        $ip = (string) $this->input->ip_address();
+        $who = 'ip:' . $ip;   // per address, so one visitor cannot lock the others out
+        if (!$this->auth_throttle->check_admin_allowed($this->db, $ip, $who, 'kiosk')) {
+            $this->session->set_flashdata('liveqr_error', 'Terlalu banyak percobaan. Coba lagi dalam 15 menit.');
             redirect('admin/liveqr');
             return;
         }
 
-        $keyHash = Liveqr_kiosk_auth::hash_kiosk_key($rawKey);
-        $kiosk = $this->db->get_where('liveqr_kiosks', [
+        $key = Liveqr_kiosk_auth::normalize_key($this->input->post('kiosk_key', false));
+        $qrSecret = (string) $this->config->item('qr_secret');
+        $keyHash = $key === null ? null : Liveqr_kiosk_auth::hash_kiosk_key($key, $qrSecret);
+        if ($qrSecret === '') {
+            $this->session->set_flashdata('liveqr_error', 'Konfigurasi kunci layar belum siap.');
+            redirect('admin/liveqr');
+            return;
+        }
+
+        $kiosk = $keyHash === null ? null : $this->db->get_where('liveqr_kiosks', [
             'key_hash'  => $keyHash,
             'is_active' => 1,
         ])->row();
+        $location = (!$kiosk || empty($kiosk->location_id)) ? null : $this->db->get_where('attendance_locations', [
+            'id'        => (int) $kiosk->location_id,
+            'is_active' => 1,
+        ])->row();
 
-        if (!$kiosk || !hash_equals((string) $kiosk->key_hash, $keyHash)) {
-            $this->session->set_flashdata('liveqr_error', 'Kunci kiosk tidak valid atau tidak aktif.');
+        if (!$kiosk || !$location || !hash_equals((string) $kiosk->key_hash, (string) $keyHash)) {
+            $this->auth_throttle->record_admin_failure($this->db, $ip, $who, 'kiosk');
+            $this->session->set_flashdata('liveqr_error', 'Kunci tidak valid atau tidak aktif.');
             redirect('admin/liveqr');
             return;
         }
 
+        $this->auth_throttle->clear_admin_failures($this->db, $ip, $who, 'kiosk');
         $exp = time() + Liveqr_kiosk_auth::DEFAULT_TTL_SECONDS;
-        $qrSecret = (string) $this->config->item('qr_secret');
         $cookieVal = Liveqr_kiosk_auth::issue_cookie_value($kiosk->id, $kiosk->key_hash, $qrSecret, $exp);
         if ($cookieVal === null) {
             $this->session->set_flashdata('liveqr_error', 'Konfigurasi kunci layar belum siap.');
@@ -134,21 +161,123 @@ class Liveqr extends CI_Controller
         redirect('admin/liveqr');
     }
 
-    public function kiosk_logout()
+    /** A fresh CSRF token for the password prompt, since this page can stay open for days. */
+    public function csrf()
     {
-        $this->_set_kiosk_cookie('', time() - 3600);
-        redirect('admin/liveqr');
+        $this->output
+            ->set_content_type('application/json')
+            ->set_header('Cache-Control: no-store')
+            ->set_output(json_encode([
+                'name' => $this->security->get_csrf_token_name(),
+                'hash' => $this->security->get_csrf_hash(),
+            ]));
+    }
+
+    /**
+     * Every button in the header of the screen asks for a password first.
+     * admin mode:  the password of the signed-in administrator; actions: keys, logout.
+     * kiosk mode:  username and password of any administrator; action: leave.
+     */
+    public function confirm()
+    {
+        $reply = function ($ok, $text, $redirect = null) {
+            $this->output->set_content_type('application/json')->set_header('Cache-Control: no-store')
+                ->set_output(json_encode(['ok' => $ok, 'message' => $text, 'redirect' => $redirect]));
+        };
+
+        $auth = strtoupper((string) $this->input->method()) === 'POST' ? $this->_authorize_liveqr() : null;
+        $action = (string) $this->input->post('action');
+        $allowed = ['admin' => ['keys', 'logout'], 'kiosk' => ['leave']];
+        if (!$auth || !isset($allowed[$auth['mode']]) || !in_array($action, $allowed[$auth['mode']], true)) {
+            $this->output->set_status_header(403);
+            return $reply(false, 'Tidak diizinkan.');
+        }
+
+        $password = (string) $this->input->post('password', false);
+        if ($auth['mode'] === 'admin') {
+            $user = $this->db->get_where('users', ['id' => (int) $this->session->userdata('admin_id')])->row();
+            $who = 'confirm:' . (int) $this->session->userdata('admin_id');
+        } else {
+            $username = trim((string) $this->input->post('username'));
+            $user = $username === '' ? null : $this->db->get_where('users', ['username' => $username, 'role' => 'admin'])->row();
+            $who = 'confirm:' . strtolower($username);
+        }
+
+        $this->load->library('Auth_throttle');
+        $ip = (string) $this->input->ip_address();
+        if (!$this->auth_throttle->check_admin_allowed($this->db, $ip, $who, 'confirm')) {
+            return $reply(false, 'Terlalu banyak percobaan. Coba lagi dalam 15 menit.');
+        }
+
+        // always verify something, so a wrong username takes as long as a wrong password
+        $hash = $user ? (string) $user->password : '$2y$12$lrcK662UF62j.C/8St9AUOIw1qdkxeW7ocuUwUhTcvK6.UOARYUZa';
+        if ($password === '' || !password_verify($password, $hash) || !$user || $user->role !== 'admin') {
+            $this->auth_throttle->record_admin_failure($this->db, $ip, $who, 'confirm');
+            return $reply(false, 'Password salah.');
+        }
+        $this->auth_throttle->clear_admin_failures($this->db, $ip, $who, 'confirm');
+
+        if ($action === 'logout') {
+            $this->session->sess_destroy();
+            return $reply(true, '', base_url('index.php/admin/login'));
+        }
+        if ($action === 'leave') {
+            $this->_set_kiosk_cookie('', time() - 3600);
+            return $reply(true, '', base_url('index.php/admin/liveqr'));
+        }
+        return $reply(true, '', base_url('index.php/admin/kiosk_keys'));
+    }
+
+    /**
+     * Service worker for the QR screen. When the screen is reloaded (or the PC
+     * restarts) while the server cannot be reached, the browser would stop on its
+     * own error page; this shows a waiting page that keeps retrying instead.
+     * It stores nothing and contains nothing secret, so it needs no key.
+     */
+    public function sw()
+    {
+        $path = (string) parse_url(isset($_SERVER['REQUEST_URI']) ? $_SERVER['REQUEST_URI'] : '', PHP_URL_PATH);
+        $script = <<<'JS'
+const WAIT = '<!DOCTYPE html><meta charset="utf-8"><meta http-equiv="refresh" content="5">'
+    + '<title>Live QR</title><body style="margin:0;height:100vh;display:flex;align-items:center;'
+    + 'justify-content:center;background:#0f172a;color:#f8fafc;font:600 28px system-ui,sans-serif;text-align:center">'
+    + '<p>Koneksi terputus.<br>Menyambung kembali...</p>';
+const waiting = () => new Response(WAIT, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+
+self.addEventListener('install', () => self.skipWaiting());
+self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
+self.addEventListener('fetch', e => {
+    if (e.request.mode !== 'navigate' || e.request.method !== 'GET') return;
+    e.respondWith(fetch(e.request).then(r => r.status >= 500 ? waiting() : r, waiting));
+});
+JS;
+        $this->output
+            ->set_content_type('application/javascript', 'utf-8')
+            ->set_header('Cache-Control: no-cache')
+            // lets the worker control the screen's own address, one level above this file
+            ->set_header('Service-Worker-Allowed: ' . preg_replace('#/sw/?$#', '', $path))
+            ->set_output($script);
     }
 
     public function token($location_id = null)
     {
         header('Content-Type: application/json');
 
-        if (!$this->_authorize_liveqr()) {
+        $auth = $this->_authorize_liveqr();
+        if (!$auth) {
             $this->output->set_status_header(401);
             echo json_encode([
                 'status'  => false,
                 'message' => 'Unauthorized'
+            ]);
+            return;
+        }
+
+        if ($auth['mode'] === 'kiosk' && (int) $location_id !== $auth['location_id']) {
+            $this->output->set_status_header(403);
+            echo json_encode([
+                'status'  => false,
+                'message' => 'Forbidden location'
             ]);
             return;
         }

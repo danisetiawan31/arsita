@@ -614,8 +614,8 @@ foreach (['Slipgaji', 'Slipgaji_pns', 'Slipgaji_thl'] as $cls) {
 // 4. S03: Liveqr kiosk auth & no web PIN backfill
 // ---------------------------------------------------------------------------
 $qrSecret = 'test-only-qr-secret';
-$rawKioskKey = 'kiosk-secret-key-sample-12345';
-$kioskHash = Liveqr_kiosk_auth::hash_kiosk_key($rawKioskKey);
+$rawKioskKey = 'K7M9QX2A';
+$kioskHash = Liveqr_kiosk_auth::hash_kiosk_key($rawKioskKey, $qrSecret);
 $kioskCookie = Liveqr_kiosk_auth::issue_cookie_value(7, $kioskHash, $qrSecret, $now + 3600);
 sec_check(is_string($kioskCookie) && Liveqr_kiosk_auth::verify_cookie_value($kioskCookie, $qrSecret, $now) !== null, 'S03: valid kiosk cookie verifies');
 sec_check(Liveqr_kiosk_auth::verify_cookie_value($kioskCookie, $qrSecret, $now + 3601) === null, 'S03: expired kiosk cookie fails');
@@ -645,8 +645,8 @@ $dbLiveqr->tables['attendance_locations'] = [
     ['id' => 1, 'name' => 'Lobby', 'is_active' => 1],
 ];
 $dbLiveqr->tables['liveqr_kiosks'] = [
-    ['id' => 7, 'name' => 'Lobby Screen', 'key_hash' => $kioskHash, 'is_active' => 1],
-    ['id' => 8, 'name' => 'Disabled Screen', 'key_hash' => Liveqr_kiosk_auth::hash_kiosk_key('disabled-key'), 'is_active' => 0],
+    ['id' => 7, 'name' => 'Lobby Screen', 'location_id' => 1, 'key_hash' => $kioskHash, 'is_active' => 1],
+    ['id' => 8, 'name' => 'Disabled Screen', 'location_id' => 1, 'key_hash' => Liveqr_kiosk_auth::hash_kiosk_key('DEACTV88', $qrSecret), 'is_active' => 0],
 ];
 
 // Anonymous token -> 401
@@ -678,7 +678,7 @@ $kioskOut = json_decode(ob_get_clean(), true);
 sec_check($lqKiosk->output->status === 200 && $kioskOut['status'] === true && !empty($kioskOut['nonce']), 'S03: active kiosk screen rotates QR tokens');
 
 // Disabled kiosk cookie -> rejected 401
-$disabledCookie = Liveqr_kiosk_auth::issue_cookie_value(8, Liveqr_kiosk_auth::hash_kiosk_key('disabled-key'), $qrSecret, time() + 3600);
+$disabledCookie = Liveqr_kiosk_auth::issue_cookie_value(8, Liveqr_kiosk_auth::hash_kiosk_key('DEACTV88', $qrSecret), $qrSecret, time() + 3600);
 $lqDisabled = make_liveqr([], $disabledCookie, $dbLiveqr, $qrSecret);
 ob_start();
 $lqDisabled->token(1);

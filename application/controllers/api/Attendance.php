@@ -114,6 +114,14 @@ class Attendance extends CI_Controller
         $user_payload = $authRes['user'];
         $user_id = (int) $user_payload['karyawan_id'];
 
+        /* ===== SATU SCAN PER PEGAWAI ===== */
+        // Dua scan dari pegawai yang sama tidak boleh dinilai bersamaan. Kunci dilepas otomatis
+        // saat koneksi database request ini ditutup.
+        if (!$this->Attendance_model->lock_employee($user_id)) {
+            echo json_encode(['status' => false, 'message' => 'Sistem sedang sibuk. Silakan scan ulang.']);
+            return;
+        }
+
         /* ================= BLACKLIST ================= */
         if ($this->db->get_where('fake_gps_blacklist', [
             'karyawan_id' => $user_id,
@@ -289,8 +297,17 @@ class Attendance extends CI_Controller
         }
 
         /* ================= AUTO CLOSE SHIFT ================= */
-        $auto_closed = $this->Attendance_model->auto_close_shifts($user_id);
+        // menutup shift lama juga memakai QR ini, sama seperti scan biasa
+        $auto_closed = $this->Attendance_model->auto_close_shifts($user_id, $nonce);
 
+        if ($auto_closed === 'used') {
+            echo json_encode(['status' => false, 'message' => 'QR sudah digunakan']);
+            return;
+        }
+        if ($auto_closed === 'failed') {
+            echo json_encode(['status' => false, 'message' => 'Gagal menyimpan presensi. Silakan scan ulang.']);
+            return;
+        }
         if ($auto_closed) {
             echo json_encode([
                 'status' => true,
