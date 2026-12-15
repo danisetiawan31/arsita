@@ -3,8 +3,15 @@
 class Signature_lib
 {
     protected $secret;
-    public function __construct()
+    public function __construct($params = null)
     {
+        if (is_array($params) && array_key_exists('secret', $params)) {
+            if (!is_string($params['secret']) || $params['secret'] === '') {
+                throw new RuntimeException('QR secret is not configured.');
+            }
+            $this->secret = $params['secret'];
+            return;
+        }
         $CI = &get_instance();
         $CI->config->load('qr_config');
         $this->secret = $CI->config->item('qr_secret');

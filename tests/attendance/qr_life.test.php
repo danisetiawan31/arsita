@@ -1,6 +1,6 @@
 <?php
-// The attendance QR lives a fixed 15 seconds, the same for the screen and the scan,
-// and the same as the Android API. No setting and no extra drift.
+// The attendance QR lives a fixed 15 seconds, for the screen and the scan alike, and nothing
+// reads a setting for it. A server needs no extra config file: the screen secret is optional.
 if (PHP_SAPI !== 'cli') {
     http_response_code(404);
     exit;
@@ -19,20 +19,30 @@ function check($cond, $msg)
     }
 }
 
+$model = file_get_contents($root . '/application/models/Attendance_model.php');
 $screen = file_get_contents($root . '/application/controllers/admin/Liveqr.php');
 $scan = file_get_contents($root . '/application/controllers/api/Attendance.php');
 $example = file_get_contents($root . '/application/config/qr_config.php.example');
 
-preg_match('/const QR_TTL_SECONDS = (\d+);/', $screen, $a);
-preg_match('/const QR_TTL_SECONDS = (\d+);/', $scan, $b);
-check(isset($a[1], $b[1]) && (int) $a[1] === 15 && (int) $b[1] === 15, 'the screen and the scan both use 15 seconds');
+check(preg_match('/const LIVE_QR_TTL = 15;/', $model) === 1, 'one fixed life: 15 seconds, in the model the screen and the scan share');
+check(substr_count($model, 'INTERVAL 15 SECOND') >= 1 && strpos($model, 'INTERVAL 23') === false, 'a new QR record expires after 15 seconds');
+check(strpos($model, '>= self::LIVE_QR_TTL') !== false, 'the scan refuses a QR from its 15th second on');
+foreach (['screen' => $screen, 'scan' => $scan, 'model' => $model] as $name => $code) {
+    check(strpos($code, 'qr_ttl_seconds') === false && strpos($code, 'qr_allowed_drift_seconds') === false, "the {$name} reads no life or drift setting");
+}
+check(strpos($example, "\$config['qr_ttl_seconds']") === false, 'the example config does not offer the old setting');
 
-check(strpos($screen, 'qr_ttl_seconds') === false && strpos($scan, 'qr_ttl_seconds') === false, 'no controller reads a qr_ttl_seconds setting');
-check(strpos($scan, 'qr_allowed_drift_seconds') === false, 'the scan adds no drift on top');
-check(preg_match('/\(time\(\) - \(int\)\$payload\[\'ts\'\]\) >= self::QR_TTL_SECONDS/', $scan) === 1,
-    'the scan refuses a QR from the 15th second on');
-check(strpos($example, 'qr_ttl_seconds') === false || strpos($example, "\$config['qr_ttl_seconds']") === false,
-    'the example config no longer offers the setting');
+// No hidden dependency on a develop-only database or an extra config file.
+check(strpos($model . $screen . $scan, 'qr_develop_only') === false && strpos($model, 'db_absen_qr_develop') === false,
+    'nothing is limited to the develop databases');
+check(strpos($model, 'function qr_schema_ready') !== false && strpos($scan, 'qr_schema_ready()') !== false && strpos($screen, 'qr_schema_ready()') !== false,
+    'the scan and the making of a code check the schema first and answer 503 if it is not there');
+foreach (['screen' => $screen, 'scan' => $scan] as $name => $code) {
+    check(preg_match("/config->load\('liveqr_qr_config', false, true\)/", str_replace('$this->load->', 'config->load(', $code)) === 1
+        || strpos($code, "load->config('liveqr_qr_config', false, true)") !== false,
+        "the {$name} treats liveqr_qr_config as optional");
+    check(strpos($code, "item('qr_secret')") !== false, "the {$name} falls back to qr_secret");
+}
 
 echo $fail === 0 ? "OK: {$pass} assertions passed\n" : "FAILED: {$fail} of " . ($pass + $fail) . "\n";
 exit($fail === 0 ? 0 : 1);

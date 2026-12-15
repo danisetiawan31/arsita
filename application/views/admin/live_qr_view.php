@@ -299,6 +299,8 @@
     <script>
         // This screen runs unattended: it must come back by itself after a network
         // outage, a server restart, a page reload or a PC restart.
+        // The server decides how long a code lives (remaining_ms, measured by the database
+        // clock), so the PC clock never decides whether a code is still valid.
         const TOKEN_URL = '<?= base_url("index.php/admin/liveqr/token/") ?>';
         const CHECK_URL = '<?= base_url("index.php/admin/liveqr/check_nonce/") ?>';
         const LOCATION_KEY = 'arsita_liveqr_location';
@@ -310,10 +312,10 @@
         const info = document.getElementById('info');
 
         let currentNonce = null;
-        let currentExp = 0;
-        let retryAt = 0;
-        let isGenerating = false;
-        let isChecking = false;
+        let deadline = 0;      // performance.now() value at which the shown code expires
+        let retryAt = 0;       // Date.now() value before which no new code is requested
+        let busy = false;
+        let generation = 0;    // changes when the location changes: late answers are dropped
 
         async function request(url) {
             const abort = new AbortController();
@@ -330,82 +332,78 @@
         }
 
         // never leave an expired code on screen for staff to scan
+        function clearQR() {
+            currentNonce = null;
+            deadline = 0;
+            img.style.display = 'none';
+        }
+
         function showProblem(text) {
             retryAt = Date.now() + RETRY_MS;
-            if (!currentExp || Date.now() >= currentExp) {
-                img.style.display = 'none';
+            if (!currentNonce || performance.now() >= deadline) {
+                clearQR();
             }
             info.innerText = text;
         }
 
-        async function generateQR() {
+        async function refresh() {
+            if (currentNonce && performance.now() >= deadline) clearQR();
             const locationId = select.value;
-
-            // 🔹 sebelum pilih lokasi
             if (!locationId) {
-                img.style.display = 'none';
+                clearQR();
                 info.innerText = 'Pilih lokasi untuk menampilkan QR';
                 return;
             }
-            if (isGenerating) return;
-            isGenerating = true;
-
+            if (busy) return;
+            const checking = currentNonce !== null;
+            if (!checking && Date.now() < retryAt) return;
+            busy = true;
+            const version = generation;
+            const started = performance.now();
+            let rotate = false;
             try {
-                const j = await request(TOKEN_URL + locationId);
-                if (locationId !== select.value) return;   // changed meanwhile: the next tick redoes it
-                if (!j.status) {
-                    showProblem('Gagal generate QR, mencoba lagi...');
+                const j = await request(checking ? CHECK_URL + currentNonce : TOKEN_URL + locationId);
+                if (version !== generation) return;   // location changed meanwhile
+                if (!j.status) throw new Error('QR tidak tersedia');
+                if (checking) {
+                    if (j.used || j.expired) {
+                        console.log(j.used ? 'QR USED → regenerate' : 'QR EXPIRED → regenerate');
+                        clearQR();
+                        rotate = true;
+                    }
                     return;
                 }
+                const expires = started + j.remaining_ms;
+                if (performance.now() >= expires) return;
 
-                var qr = qrcode(0, 'M');
+                const qr = qrcode(0, 'M');
                 qr.addData(String(j.qr_url));
                 qr.make();
                 img.src = qr.createDataURL(8, 2);
                 img.style.display = 'block';
 
                 currentNonce = j.nonce;
-                currentExp = j.exp * 1000;
-                info.innerText = 'Kadaluarsa: ' + new Date(currentExp).toLocaleTimeString();
-
+                deadline = expires;
+                info.innerText = 'Kadaluarsa: ' + new Date(j.exp * 1000).toLocaleTimeString();
             } catch (e) {
                 console.error(e);
-                showProblem('Koneksi terputus. Menyambung kembali...');
-            } finally {
-                isGenerating = false;
-            }
-        }
-
-        // drop the current code and ask for a new one now
-        function renew() {
-            currentNonce = null;
-            currentExp = 0;
-            retryAt = 0;
-            generateQR();
-        }
-
-        async function checkCurrent() {
-            if (!currentNonce || isGenerating || isChecking) return;
-            isChecking = true;
-
-            try {
-                const j = await request(CHECK_URL + currentNonce);
-                if (j.used || j.expired) {
-                    console.log(j.used ? 'QR USED → regenerate' : 'QR EXPIRED → regenerate');
-                    renew();
+                // a failed status check keeps the code until its own deadline
+                if (version === generation && !checking) {
+                    showProblem('Koneksi terputus. Menyambung kembali...');
                 }
-            } catch (e) {
-                console.error(e);
             } finally {
-                isChecking = false;
+                busy = false;
+                if (rotate || version !== generation) refresh();
             }
         }
 
         // 🔹 ganti lokasi → QR baru, dan diingat untuk berikutnya
         select.addEventListener('change', () => {
             localStorage.setItem(LOCATION_KEY, select.value);
-            img.style.display = 'none';
-            renew();
+            generation++;
+            clearQR();
+            retryAt = 0;
+            refresh();
         });
 
         // 🔹 pulihkan lokasi terakhir; jika hanya ada satu lokasi, pakai itu
@@ -415,17 +413,10 @@
         } else if (select.options.length === 2) {
             select.selectedIndex = 1;
         }
-        generateQR();
+        refresh();
 
-        // 🔹 tidak ada QR yang masih berlaku → minta lagi sampai berhasil
-        setInterval(() => {
-            if (select.value && Date.now() >= retryAt && (!currentExp || Date.now() >= currentExp)) {
-                generateQR();
-            }
-        }, 500);
-
-        // 🔹 cek nonce dipakai
-        setInterval(checkCurrent, 1000);
+        // 🔹 periksa kode yang tampil, atau minta kode baru sampai berhasil
+        setInterval(refresh, 500);
 
         window.addEventListener('online', () => { retryAt = 0; });
 

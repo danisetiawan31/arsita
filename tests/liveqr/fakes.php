@@ -41,6 +41,7 @@ class FakeLoad {
     public $views = array();
     function library($n) {} function config($n) {} function database() {} function helper($n) {}
     function view($v, $d = array()) { $this->views[] = array($v, $d); }
+    function model($n) {}
 }
 class FakeSecurity {
     function get_csrf_token_name() { return 'csrf_test_name'; }
@@ -51,6 +52,19 @@ class FakeThrottle {
     function check_admin_allowed($db, $ip, $id, $step = 'password') { return count(array_filter($this->fails, function ($f) use ($id, $step) { return $f === "$step|$id"; })) < 5; }
     function record_admin_failure($db, $ip, $id, $step = 'password') { $this->fails[] = "$step|$id"; }
     function clear_admin_failures($db, $ip, $id, $step = 'password') { $this->fails = array_values(array_filter($this->fails, function ($f) use ($id, $step) { return $f !== "$step|$id"; })); }
+}
+if (!class_exists('Attendance_model')) {
+    // Stands in for the real model: the controller only asks it for the live QR state.
+    class Attendance_model {
+        const LIVE_QR_TTL = 15;
+        public $issued = 0;
+        function qr_schema_ready() { return true; }
+        function live_qr($location) {
+            $this->issued++;
+            return array('http' => 200, 'status' => true, 'qr' => (object) array('ts' => time(), 'nonce' => 'a1b2c3d4e5f6a1b2c3d4e5f6', 'remaining_ms' => 14000));
+        }
+        function live_qr_state($nonce) { return array('http' => 200, 'status' => true, 'used' => false, 'expired' => false); }
+    }
 }
 class FakeSignature { function sign($p) { return 'signed.' . $p['location_id']; } }
 class FakeResult {

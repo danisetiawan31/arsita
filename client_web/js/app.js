@@ -147,7 +147,8 @@ async function apiPost(path, body) {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        Authorization: "Bearer " + token
+        Authorization: "Bearer " + token,
+        ...(path === "attendance/scan" ? { "X-Device-Id": getDeviceId() } : {})
       },
       body: JSON.stringify(body)
     });
@@ -155,6 +156,10 @@ async function apiPost(path, body) {
     if (r.status === 401) {
       logout();
       return { status: false, message: "Unauthorized" };
+    }
+
+    if (!r.ok && path === "attendance/scan" && (r.status === 409 || r.status === 403 || r.status === 400)) {
+      return await r.json();
     }
 
     if (!r.ok) {

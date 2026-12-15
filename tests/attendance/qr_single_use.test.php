@@ -1,5 +1,5 @@
 <?php
-// One QR, one employee; one scan at a time per employee. Offline: fake database, no framework.
+// One QR is shared by everyone for a short window, each employee claims once. Offline: fake database, no framework.
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 define('BASEPATH', __DIR__);
 define('APPPATH', dirname(__DIR__, 2) . '/application/');
@@ -68,12 +68,22 @@ check($m->lock_employee(10) === true && strpos($db->lastSql, 'GET_LOCK') !== fal
 list($m, $db) = model($today, function ($d) { $d->lockAnswer = 0; });
 check($m->lock_employee(10) === false, 'a busy employee lock is reported');
 
-// the controller uses both, in the right order
+// the controller hands the whole claim to the model (one contract for PHP and Rust)
 $src = file_get_contents(APPPATH . 'controllers/api/Attendance.php');
-$lock = strpos($src, 'lock_employee($user_id)');
-check($lock !== false && $lock < strpos($src, 'BLACKLIST') && $lock < strpos($src, 'auto_close_shifts('), 'scan() takes the employee lock before it reads anything');
-check(strpos($src, 'auto_close_shifts($user_id, $nonce)') !== false && strpos($src, "=== 'used'") !== false && strpos($src, "=== 'failed'") !== false, 'scan() hands the QR to the shift closing and handles both failures');
-check(strpos($src, "'QR sudah digunakan'") < strpos($src, 'if ($auto_closed) {'), 'a lost race is answered before the success message');
+check(strpos($src, 'claim_live_qr(') !== false && strpos($src, 'lock_employee') === false, 'scan() leaves the claim to claim_live_qr, with no second lock scheme');
+$msrc = file_get_contents(APPPATH . 'models/Attendance_model.php');
+$claim = substr($msrc, strpos($msrc, 'public function claim_live_qr'));
+$claim = substr($claim, 0, strpos($claim, 'private function qr_success'));
+$live  = substr($msrc, strpos($msrc, 'public function live_qr('), strpos($msrc, 'public function live_qr_state') - strpos($msrc, 'public function live_qr('));
+// a QR is shared for a short window: every employee claims with a row of their own
+check(strpos($claim, 'FROM user_devices WHERE karyawan_id=? FOR UPDATE') !== false, 'a claim locks only the employee\'s own device row');
+check(strpos($claim, 'kiosk_active_qr') === false && strpos($claim, 'FOR UPDATE', strpos($claim, 'FOR UPDATE') + 1) === false, 'a claim takes no lock on the QR or on the screen pointer, so scans never wait for each other');
+check(strpos($claim, 'INSERT INTO q_nonces(') !== false && strpos($claim, 'parent_nonce_id') !== false && strpos($claim, 'UPDATE q_nonces SET used_at') === false, 'a claim inserts its own row under the shown QR; the shown QR itself is never marked used');
+check(strpos($claim, 'qr_live_until') !== false && strpos($claim, 'affected_rows() !== 1') !== false, 'the insert is refused once the QR\'s time is up, and the result is checked');
+check(strpos($claim, 'UPDATE kiosk_active_qr') === false && strpos($live, 'UPDATE kiosk_active_qr') !== false, 'a claim never moves the screen pointer; only the screen asking for a code does');
+check(preg_match('/const LIVE_QR_TTL = 15;/', $msrc) === 1 && preg_match('/const LIVE_QR_CAP = 10;/', $msrc) === 1 && strpos($msrc, 'LEAST($a.expired_at,COALESCE((SELECT MIN(c.used_at)') !== false, 'a QR lives 15 s, and at most 10 s after its first claim (the countdown is not restarted)');
+check(strpos($claim, 'SELECT id,HEX(request_hash) AS h FROM q_nonces WHERE parent_nonce_id=? AND used_by_karyawan_id=?') !== false && strpos($claim, '=== 1062') !== false, 'one employee, one claim per QR: the same request is answered again, a new one is refused');
+check(strpos($msrc, 'nonce_id)') !== false && strpos($msrc, '=== 1062') !== false, 'attendance is tied to the QR (nonce_id) and a duplicate is answered as used');
 
 echo $fail ? "$fail of $n failed\n" : "OK: $n QR single-use assertions passed.\n";
 exit($fail ? 1 : 0);

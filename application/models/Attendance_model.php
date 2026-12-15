@@ -11,6 +11,309 @@ class Attendance_model extends CI_Model
         date_default_timezone_set('Asia/Jakarta');
     }
 
+    const LIVE_QR_TTL = 15;
+
+    /**
+     * True when the database has what the QR claim writes to: the columns of q_nonces, attendance.nonce_id
+     * and the table kiosk_active_qr (migrations 006 and 007). Without them the scan and the making of a
+     * code answer 503 instead of failing half way.
+     */
+    public function qr_schema_ready()
+    {
+        $row = $this->qr_row("SELECT
+            (SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'q_nonces'
+                AND column_name IN ('location_id','used_by_karyawan_id','used_device_id','request_hash','parent_nonce_id')) AS q,
+            (SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'attendance'
+                AND column_name = 'nonce_id') AS a,
+            (SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE()
+                AND table_name = 'kiosk_active_qr') AS k");
+        return $row && (int) $row->q === 5 && (int) $row->a === 1 && (int) $row->k === 1;
+    }
+
+    private function qr_query($sql, array $args = [], $db = null)
+    {
+        $db = $db ?: $this->db;
+        $query = $db->query($sql, $args);
+        if ($query === false) {
+            $error = $db->error();
+            throw new RuntimeException('Database QR', (int) $error['code']);
+        }
+        return $query;
+    }
+
+    private function qr_row($sql, array $args = [], $db = null)
+    {
+        return $this->qr_query($sql, $args, $db)->row();
+    }
+
+    private function qr_transaction(callable $work)
+    {
+        $debug = $this->db->db_debug;
+        $staffDebug = $this->db_siap->db_debug;
+        $this->db->db_debug = $this->db_siap->db_debug = false;
+        try {
+            for ($attempt = 0; $attempt < 3; $attempt++) {
+                if (!$this->db->trans_begin()) {
+                    break;
+                }
+                try {
+                    $result = $work();
+                } catch (Throwable $e) {
+                    $rolledBack = $this->db->trans_rollback();
+                    if ($rolledBack && (int) $e->getCode() === 1213 && $attempt < 2) {
+                        continue;
+                    }
+                    break;
+                }
+                if (empty($result['commit'])) {
+                    if (!$this->db->trans_rollback()) {
+                        break;
+                    }
+                } elseif (!$this->db->trans_commit()) {
+                    $this->db->trans_rollback();
+                    break;
+                }
+                unset($result['commit']);
+                return $result;
+            }
+        } finally {
+            $this->db->db_debug = $debug;
+            $this->db_siap->db_debug = $staffDebug;
+        }
+        return $this->qr_error(503, 'QR_UNAVAILABLE', 'Presensi QR sementara tidak tersedia');
+    }
+
+    private function qr_error($http, $code, $message, $retry = null)
+    {
+        $result = ['http' => $http, 'status' => false, 'code' => $code, 'message' => $message];
+        if ($retry !== null) {
+            $result['retry_after_seconds'] = $retry;
+        }
+        return $result;
+    }
+
+    private function qr_location($location)
+    {
+        return $this->qr_row('SELECT name,lat,lng,radius FROM attendance_locations WHERE id=? AND is_active=1
+            AND lat BETWEEN -90 AND 90 AND lng BETWEEN -180 AND 180 AND radius>0 AND name IS NOT NULL LOCK IN SHARE MODE', [$location]);
+    }
+
+    private function qr_new($location)
+    {
+        $this->qr_query('INSERT INTO q_nonces(nonce,location_id,created_at,expired_at)
+            VALUES(?,?,NOW(),NOW()+INTERVAL 15 SECOND)', [bin2hex(random_bytes(12)), $location]);
+        return $this->db->insert_id();
+    }
+
+    // A QR stays valid for LIVE_QR_TTL seconds, so a phone that
+    // already scanned it still gets through. After the first claim it is valid for at most LIVE_QR_CAP more
+    // seconds (the countdown is never restarted). Every claim is an insert of its own row (parent_nonce_id),
+    // so claims never wait for each other and nothing is rewritten when many people scan together.
+    const LIVE_QR_CAP = 10;
+
+    // when a QR stops being valid: 15 s after it was made, or 10 s after its first claim, whichever is sooner
+    private function qr_live_until($a = 'q')
+    {
+        return "LEAST($a.expired_at,COALESCE((SELECT MIN(c.used_at) FROM q_nonces c WHERE c.parent_nonce_id=$a.id)+INTERVAL " . self::LIVE_QR_CAP . " SECOND,$a.expired_at))";
+    }
+
+    public function live_qr($location)
+    {
+        return $this->qr_transaction(function () use ($location) {
+            $key = 'loc_' . $location;
+            $pointer = $this->qr_row('SELECT nonce_id FROM kiosk_active_qr WHERE kiosk_id=? FOR UPDATE', [$key]);
+            if (!$this->qr_location($location)) {
+                return $this->qr_error(404, 'LOCATION_INACTIVE', 'Lokasi tidak aktif');
+            }
+            $sql = 'SELECT nonce,UNIX_TIMESTAMP(created_at) AS ts,
+                TIMESTAMPDIFF(MICROSECOND,NOW(3),' . $this->qr_live_until('q') . ') DIV 1000 AS remaining_ms FROM q_nonces q
+                WHERE q.id=? AND q.location_id=? AND q.parent_nonce_id IS NULL AND q.created_at<=NOW()
+                AND NOW()<' . $this->qr_live_until('q') . ' AND q.expired_at=q.created_at+INTERVAL ' . self::LIVE_QR_TTL . ' SECOND';
+            $active = $pointer ? $this->qr_row($sql, [$pointer->nonce_id, $location]) : null;
+            if (!$active) {
+                $next = $this->qr_new($location);
+                if ($pointer) {
+                    $this->qr_query('UPDATE kiosk_active_qr SET nonce_id=? WHERE kiosk_id=?', [$next, $key]);
+                } else {
+                    $this->qr_query('INSERT INTO kiosk_active_qr(nonce_id,kiosk_id) VALUES(?,?)', [$next, $key]);
+                }
+                $active = $this->qr_row($sql, [$next, $location]);
+                if (!$active) {
+                    throw new RuntimeException('QR tidak aktif');
+                }
+            }
+            return ['commit' => true, 'http' => 200, 'status' => true, 'qr' => $active];
+        });
+    }
+
+    public function live_qr_state($nonce)
+    {
+        $row = $this->qr_row('SELECT q.created_at,q.expired_at,NOW()>=' . $this->qr_live_until('q') . ' AS expired FROM q_nonces q WHERE q.nonce=? AND q.parent_nonce_id IS NULL', [$nonce]);
+        return ['http' => 200, 'status' => true, 'used' => false, 'expired' => !$row || (bool) $row->expired,
+            'created_at' => $row->created_at ?? null, 'expired_at' => $row->expired_at ?? null];
+    }
+
+    public function claim_live_qr(array $user, array $qr, array $input, callable $score)
+    {
+        $id = $user['karyawan_id'];
+        $device = $user['device_id'];
+        $location = $qr['location_id'];
+        $hash = hash('sha256', json_encode($input, JSON_PRESERVE_ZERO_FRACTION | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_LINE_TERMINATORS));
+        $inactive = $this->qr_error(409, 'QR_INACTIVE', 'QR tidak aktif atau kedaluwarsa, pindai QR terbaru');
+        $used = $this->qr_error(409, 'QR_USED', 'QR ini sudah Anda pakai, pindai QR berikutnya');
+        return $this->qr_transaction(function () use ($id, $device, $location, $hash, $inactive, $used, $user, $qr, $input, $score) {
+            // the only lock: this employee's own device row (two scans of one employee wait for each other)
+            $bound = $this->qr_row('SELECT device_id FROM user_devices WHERE karyawan_id=? FOR UPDATE', [$id]);
+            if (!$bound || $bound->device_id !== $device) {
+                return $this->qr_error(401, 'DEVICE_INVALID', 'Perangkat tidak valid');
+            }
+            // the QR, the time and everyone who already claimed it, in one read (no locks)
+            $root = $this->qr_row('SELECT q.id,q.nonce,UNIX_TIMESTAMP() AS now,
+                (q.created_at<=NOW() AND NOW()<' . $this->qr_live_until('q') . ' AND q.expired_at=q.created_at+INTERVAL ' . self::LIVE_QR_TTL . ' SECOND) AS fresh
+                FROM q_nonces q WHERE q.nonce=? AND q.location_id=? AND q.parent_nonce_id IS NULL', [$qr['nonce'], $location]);
+            if (!$root || !$root->fresh) {
+                return $inactive;
+            }
+            $mine = $this->qr_row('SELECT id,HEX(request_hash) AS h FROM q_nonces WHERE parent_nonce_id=? AND used_by_karyawan_id=?', [$root->id, $id]);
+            if ($mine) {
+                $old = $this->qr_row('SELECT a.status,a.meta FROM attendance a WHERE a.nonce_id=? AND a.karyawan_id=?', [$mine->id, $id]);
+                return ($old && strcasecmp($mine->h, $hash) === 0)
+                    ? $this->qr_success($old->status, !empty(json_decode($old->meta, true)['expired'])) : $used;
+            }
+            $now = (int) $root->now;
+            if ($now < $qr['ts'] || $now >= $qr['exp'] || $now - $qr['ts'] >= self::LIVE_QR_TTL) {
+                return $inactive;
+            }
+            $session = $this->qr_row('SELECT token,st_aktif FROM karyawan WHERE karyawanid=?', [$id], $this->db_siap);
+            if (!$session || (int) $session->st_aktif !== 1 || !hash_equals((string) $session->token, $user['_raw_token'])) {
+                return $this->qr_error(401, 'AUTH_REVOKED', 'Sesi telah berakhir. Silakan login kembali.');
+            }
+            $loc = $this->qr_row('SELECT name,lat,lng,radius FROM attendance_locations WHERE id=? AND is_active=1
+                AND lat BETWEEN -90 AND 90 AND lng BETWEEN -180 AND 180 AND radius>0 AND name IS NOT NULL', [$location]);
+            if (!$loc) {
+                return $this->qr_error(403, 'LOCATION_INACTIVE', 'Lokasi tidak aktif');
+            }
+            $gpsError = $this->qr_error(403, 'GPS_BLOCKED', 'Lokasi terindikasi tidak valid. Hubungi SDM');
+            if ($this->qr_row('SELECT id FROM fake_gps_blacklist WHERE karyawan_id=? AND is_active=1', [$id])) {
+                return $gpsError;
+            }
+            $distance = $this->qr_distance($input['lat'], $input['lng'], $loc->lat, $loc->lng);
+            if ($distance > $loc->radius) {
+                return $this->qr_error(403, 'OUTSIDE_RADIUS', 'Di luar area presensi');
+            }
+            $last = $this->qr_row('SELECT UNIX_TIMESTAMP(scanned_at) AS epoch,meta FROM attendance
+                WHERE karyawan_id=? AND scanned_at IS NOT NULL ORDER BY scanned_at DESC,id DESC LIMIT 1', [$id]);
+            $pos = $last ? json_decode($last->meta ?? '', true) : null;
+            $speed = 0;
+            if (isset($pos['lat'], $pos['lng']) && (is_int($pos['lat']) || is_float($pos['lat']))
+                && (is_int($pos['lng']) || is_float($pos['lng']))) {
+                $speed = $this->qr_distance($input['lat'], $input['lng'], $pos['lat'], $pos['lng']) / max(1, abs($now - $last->epoch));
+            }
+            $meta = array_intersect_key($input, array_flip(['lat', 'lng', 'accuracy', 'provider']));
+            $points = $score($meta + compact('speed', 'distance'));
+            $reject = $input['is_mock'] || $points >= 5;
+            if ($reject || $points > 0) {
+                $reason = $input['is_mock'] ? 'mock_location' : 'gps_score';
+                $args = [$id, $device, $points, $reason, $input['lat'], $input['lng'], $input['accuracy'], $input['provider']];
+                $this->qr_query('INSERT INTO fake_gps_logs(karyawan_id,device_id,score,reasons,lat,lng,accuracy,provider,created_at)
+                    VALUES(?,?,?,?,?,?,?,?,NOW())', $args);
+                if ($reject) {
+                    $this->qr_query('INSERT INTO fake_gps_blacklist(karyawan_id,device_id,total_score,reason,lat,lng,accuracy,provider,is_active,created_at)
+                        VALUES(?,?,?,?,?,?,?,?,1,NOW()) ON DUPLICATE KEY UPDATE is_active=1,total_score=VALUES(total_score),reason=VALUES(reason),updated_at=NOW()', $args);
+                    return $gpsError + ['commit' => true];
+                }
+            }
+            if ($last && $now - $last->epoch < 30) {
+                return $this->qr_error(409, 'SCAN_COOLDOWN', 'Terlalu cepat melakukan scan ulang', 30 - ($now - $last->epoch));
+            }
+            $open = $this->qr_row("SELECT a.scanned_at,UNIX_TIMESTAMP(a.scanned_at) AS epoch FROM attendance a WHERE a.id=(
+                SELECT id FROM attendance WHERE karyawan_id=? AND status='masuk' ORDER BY scanned_at DESC,id DESC LIMIT 1)
+                AND NOT EXISTS (SELECT 1 FROM attendance p WHERE p.karyawan_id=a.karyawan_id AND p.status='pulang'
+                AND p.scanned_at>a.scanned_at AND (p.type<>'auto' OR p.event_id IS NULL OR LEFT(p.event_id,4)<>'loc_'
+                OR (p.id>a.id AND p.scanned_at>=a.scanned_at+INTERVAL 3 HOUR)))", [$id]);
+            $status = $open ? 'pulang' : 'masuk';
+            $end = $open ? $this->qr_shift_end($id, $open->scanned_at) : null;
+            $closed = $end !== null && $now > $end + 13 * 3600;
+            $reason = null;
+            if ($closed) {
+                $reason = 'Auto pulang shift lupa absen';
+                $meta['expired'] = true;
+                $meta['auto_closed_at'] = date('Y-m-d H:i:s', $end);
+            } elseif ($open && $now - $open->epoch < 10800) {
+                $remaining = 10800 - ($now - $open->epoch);
+                $minutes = ceil($remaining / 60);
+                return $this->qr_error(409, 'MIN_WORK', "Belum memenuhi minimal 3 jam kerja (sisa ±{$minutes} menit)", $remaining);
+            }
+            $meta += ['location' => $loc->name, 'distance' => round($distance)];
+            // the claim: this employee's own row, refused once the QR's effective time is up (see qr_live_until)
+            $args = [bin2hex(random_bytes(12)), $id, $device, $hash, $root->id];
+            try {
+                $this->qr_query("INSERT INTO q_nonces(nonce,location_id,created_at,expired_at,used_at,used_by_karyawan_id,used_device_id,request_hash,parent_nonce_id)
+                    SELECT ?,q.location_id,q.created_at,q.expired_at,NOW(),?,?,UNHEX(?),q.id FROM q_nonces q
+                    WHERE q.id=? AND q.created_at<=NOW() AND NOW()<" . $this->qr_live_until('q'), $args);
+            } catch (Throwable $e) {
+                if ($e->getCode() === 1062) {
+                    return $used;
+                }
+                throw $e;
+            }
+            if ($this->db->affected_rows() !== 1) {
+                return $inactive;
+            }
+            $claim = $this->db->insert_id();
+            $this->qr_query("INSERT INTO attendance(karyawan_id,event_id,scanned_at,status,type,meta,reason,nonce_id)
+                SELECT ?,?,used_at,?,'auto',?,?,id FROM q_nonces WHERE id=?",
+                [$id, $qr['event_id'], $status, json_encode($meta), $reason, $claim]);
+            return $this->qr_success($status, $closed) + ['commit' => true];
+        });
+    }
+
+    private function qr_success($status, $closed)
+    {
+        return ['http' => 200, 'status' => true, 'message' => $closed
+            ? 'Shift sebelumnya otomatis ditutup karena melewati batas waktu'
+            : ($status === 'masuk' ? 'Absen masuk berhasil' : 'Absen pulang berhasil')];
+    }
+
+    private function qr_distance($lat, $lng, $otherLat, $otherLng)
+    {
+        $a = sin(deg2rad($lat - $otherLat) / 2) ** 2
+            + cos(deg2rad($lat)) * cos(deg2rad($otherLat)) * sin(deg2rad($lng - $otherLng) / 2) ** 2;
+        return 12742000 * asin(sqrt(max(0, min(1, $a))));
+    }
+
+    private function qr_shift_end($id, $start)
+    {
+        $date = substr($start, 0, 10);
+        $individual = $this->qr_row('SELECT shift,jam_masuk,jam_pulang FROM jadwal_kerja WHERE karyawan_id=? AND tanggal=?', [$id, $date]);
+        if ($individual) {
+            $ranges = [$individual->jam_masuk . '-' . $individual->jam_pulang];
+        } else {
+            $d = $this->qr_row('SELECT d.shift1,d.shift2,d.shift3,d.jumat FROM karyawan k
+                JOIN divisi d ON d.divisiid=k.divisiid WHERE k.karyawanid=?', [$id], $this->db_siap);
+            if (!$d) {
+                throw new RuntimeException('Divisi tidak tersedia');
+            }
+            $ranges = date('N', strtotime($date)) === '5' && trim((string) $d->jumat) !== ''
+                ? [$d->jumat] : [$d->shift1, $d->shift2, $d->shift3];
+        }
+        foreach ($ranges as $range) {
+            if (!preg_match('/\A\s*((?:[01]?\d|2[0-3]):[0-5]\d(?::[0-5]\d)?)\s*-\s*((?:[01]?\d|2[0-3]):[0-5]\d(?::[0-5]\d)?)\s*\z/', (string) $range, $m)) {
+                continue;
+            }
+            $from = strtotime($date . ' ' . $m[1]);
+            $end = strtotime($date . ' ' . $m[2]);
+            if ($end <= $from) {
+                $end += 86400;
+            }
+            $at = strtotime($start);
+            if ($individual || ($from <= $at && $at <= $end)) {
+                return $end;
+            }
+        }
+        return null;
+    }
+
     public function nonce_used($nonce)
     {
         if (!$nonce) return true;

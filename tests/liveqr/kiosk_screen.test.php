@@ -22,12 +22,12 @@ function screen($db, $session = array(), $cookie = null, array $post = array(), 
     $_COOKIE = $cookie === null ? array() : array(Liveqr_kiosk_auth::COOKIE_NAME => $cookie);
     $c = new TestScreen(); $c->db = $db; $c->config = new FakeConfig(); $c->input = new FakeInput(); $c->input->post = $post; $c->input->verb = $verb;
     $c->session = new FakeSession($session); $c->output = new FakeOutput(); $c->load = new FakeLoad(); $c->security = new FakeSecurity();
-    $c->auth_throttle = new FakeThrottle(); $c->signature_lib = new FakeSignature();
+    $c->auth_throttle = new FakeThrottle(); $c->signature_lib = new FakeSignature(); $c->Attendance_model = new Attendance_model();
     return $c;
 }
 function cookieFor($db, $id = 7) { global $SECRET; $k = $db->tables['liveqr_kiosks'][$id]; return Liveqr_kiosk_auth::issue_cookie_value($k->id, $k->key_hash, $SECRET, time() + 3600); }
 function json($c) { return json_decode($c->output->body, true); }
-function token($c, $loc) { ob_start(); @$c->token($loc); return json_decode(ob_get_clean(), true); }
+function token($c, $loc) { $c->token($loc); return json_decode($c->output->body, true); }
 $admin = array('login' => true, 'admin_login' => true, 'admin_id' => 1, 'admin_name' => 'Boss');
 
 // ---- key format
@@ -62,9 +62,8 @@ $c = screen($db, array(), null, array('kiosk_key' => $KEY)); go($c, 'kiosk_login
 // ---- a screen only serves its own location
 $db = world(); $cookie = cookieFor($db);
 check(token(screen($db, array(), $cookie), 1)['status'] === true, 'the screen gets QR codes for its location');
-$issued = count($db->tables['q_nonces']);
 $c = screen($db, array(), $cookie); $r = token($c, 2);
-check($c->output->status === 403 && $r['status'] === false && count($db->tables['q_nonces']) === $issued, 'and none for another location');
+check($c->output->status === 403 && $r['status'] === false && $c->Attendance_model->issued === 0, 'and none for another location');
 check(token(screen($db, $admin), 2)['status'] === true, 'an admin login can show any location');
 $c = screen($db, array(), $cookie); $c->index();
 check(count($c->load->views[0][1]['locations']) === 1 && $c->load->views[0][1]['locations'][0]->id == 1 && $c->load->views[0][1]['auth_mode'] === 'kiosk', 'the selector offers the screen its own location only');
@@ -125,12 +124,5 @@ check(substr_count($view, 'askPassword(') >= 4 && strpos($view, 'kiosk_logout') 
 check(strpos($view, "select.addEventListener('change'") !== false && !preg_match('/<select[^>]*(askPassword|onchange)/', $view), 'the location selector is not behind a prompt');
 check(strpos(file_get_contents($root . '/application/controllers/admin/Liveqr.php'), 'function kiosk_logout') === false, 'the old logout link is gone');
 check(strpos(file_get_contents($root . '/application/views/admin/live_qr_kiosk_login_view.php'), 'login?next=liveqr') !== false, 'the activation page sends admins to log in and come back');
-
-// ---- a QR lives a fixed 15 seconds, whatever an old config file says
-class RecordingSignature { public $last; function sign($p) { $this->last = $p; return 'signed.' . $p['location_id']; } }
-$db = world(); $c = screen($db, $admin); $c->signature_lib = new RecordingSignature(); $c->config->items['qr_ttl_seconds'] = 23;
-token($c, 1); $p = $c->signature_lib->last; $row = end($db->tables['q_nonces']);
-check($p['exp'] - $p['ts'] === 15, 'the signed QR expires 15 seconds after it was made, not by the config value');
-check(strtotime($row->expired_at) - strtotime($row->created_at) === 15, 'the stored QR record expires after 15 seconds too');
 
 done('Live QR screen');

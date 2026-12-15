@@ -2,18 +2,20 @@
 
 class Liveqr extends CI_Controller
 {
-    // How long one attendance QR lives, in seconds. Fixed, not a setting: the Android API and
-    // the other screens must use the same value, or their checks disagree. Must equal
-    // Attendance::QR_TTL_SECONDS in controllers/api/Attendance.php.
-    const QR_TTL_SECONDS = 15;
-
     public function __construct()
     {
         parent::__construct();
 
-        $this->load->library('Signature_lib');
-        $this->load->library('Liveqr_kiosk_auth');
+        // qr_config holds the secret behind the screen keys and cookies and, unless the server has
+        // a liveqr_qr_config file with its own liveqr_qr_secret, the secret that signs the QR codes
         $this->load->config('qr_config');
+        $this->load->config('liveqr_qr_config', false, true);
+        $secret = $this->config->item('liveqr_qr_secret');
+        if (!is_string($secret) || $secret === '') {
+            $secret = $this->config->item('qr_secret');
+        }
+        $this->load->library('Signature_lib', ['secret' => $secret]);
+        $this->load->library('Liveqr_kiosk_auth');
         $this->load->database();
         $this->load->helper('url');
         date_default_timezone_set('Asia/Jakarta');
@@ -266,140 +268,69 @@ JS;
 
     public function token($location_id = null)
     {
-        header('Content-Type: application/json');
-
-        $auth = $this->_authorize_liveqr();
+        $auth = $this->qr_authorized();
         if (!$auth) {
-            $this->output->set_status_header(401);
-            echo json_encode([
-                'status'  => false,
-                'message' => 'Unauthorized'
-            ]);
             return;
         }
-
-        if ($auth['mode'] === 'kiosk' && (int) $location_id !== $auth['location_id']) {
-            $this->output->set_status_header(403);
-            echo json_encode([
-                'status'  => false,
-                'message' => 'Forbidden location'
-            ]);
-            return;
+        $location = filter_var($location_id, FILTER_VALIDATE_INT);
+        if (!$location || $location < 1) {
+            return $this->qr_json(400, ['status' => false, 'message' => 'Location required']);
         }
-
-        if (!$location_id) {
-            echo json_encode([
-                'status' => false,
-                'message' => 'Location required'
-            ]);
-            return;
+        if ($auth['mode'] === 'kiosk' && $location !== (int) $auth['location_id']) {
+            return $this->qr_json(403, ['status' => false, 'message' => 'Forbidden location']);
         }
-
-        // cek lokasi aktif
-        $loc = $this->db->get_where('attendance_locations', [
-            'id'        => $location_id,
-            'is_active' => 1
-        ])->row();
-
-        if (!$loc) {
-            echo json_encode([
-                'status' => false,
-                'message' => 'Invalid location'
-            ]);
-            return;
+        $result = $this->Attendance_model->live_qr($location);
+        if (!$result['status']) {
+            return $this->qr_json($result['http'], ['status' => false, 'message' => $result['message']]);
         }
-
-        $now = time();
-
-        // TTL QR
-        $ttl = self::QR_TTL_SECONDS;
-
-        $exp = $now + $ttl;
-
-        // generate nonce
-        $nonce = bin2hex(random_bytes(12));
-
-        // simpan nonce
-        $this->db->insert('q_nonces', [
-            'nonce'      => $nonce,
-            'created_at' => date('Y-m-d H:i:s', $now),
-            'expired_at' => date('Y-m-d H:i:s', $exp)
+        $row = $result['qr'];
+        $ts = (int) $row->ts;
+        $exp = $ts + Attendance_model::LIVE_QR_TTL;
+        $token = $this->signature_lib->sign([
+            'event_id' => 'loc_' . $location,
+            'location_id' => $location,
+            'ts' => $ts,
+            'exp' => $exp,
+            'nonce' => $row->nonce
         ]);
-
-        // payload
-        $payload = [
-            'event_id'    => 'loc_' . $location_id, // 🔥 penting
-            'location_id' => $location_id,
-            'ts'          => $now,
-            'exp'         => $exp,
-            'nonce'       => $nonce
-        ];
-
-        // sign token
-        $token = $this->signature_lib->sign($payload);
-
-        // QR URL
-        $qr_url = base_url(
-            'index.php/api/attendance/scan?token=' . urlencode($token)
-        );
-
-        // no cache
-        $this->output
-            ->set_header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0')
-            ->set_header('Pragma: no-cache');
-
-        echo json_encode([
-            'status' => true,
-            'qr_url' => $qr_url,
-            'exp'    => $exp,
-            'nonce'  => $nonce
-        ]);
+        return $this->qr_json(200, ['status' => true, 'nonce' => $row->nonce, 'exp' => $exp,
+            'remaining_ms' => (int) $row->remaining_ms,
+            'qr_url' => base_url('index.php/api/attendance/scan?token=' . urlencode($token))]);
     }
 
     public function check_nonce($nonce = null)
     {
-        header('Content-Type: application/json');
-
-        if (!$this->_authorize_liveqr()) {
-            $this->output->set_status_header(401);
-            echo json_encode([
-                'status'  => false,
-                'message' => 'Unauthorized'
-            ]);
+        if (!$this->qr_authorized(false)) {
             return;
         }
-
-        // nonce kosong → paksa ganti QR
-        if (!$nonce) {
-            echo json_encode([
-                'status'  => true,
-                'used'    => true,
-                'expired' => true
-            ]);
-            return;
+        if (!is_string($nonce) || !preg_match('/\A[0-9a-f]{24}\z/i', $nonce)) {
+            return $this->qr_json(200, ['status' => true, 'used' => true, 'expired' => true]);
         }
+        $result = $this->Attendance_model->live_qr_state($nonce);
+        $http = $result['http'];
+        unset($result['http']);
+        return $this->qr_json($http, $result);
+    }
 
-        $row = $this->db->get_where('q_nonces', ['nonce' => $nonce])->row();
-
-        // nonce tidak dikenal → anggap invalid
-        if (!$row) {
-            echo json_encode([
-                'status'  => true,
-                'used'    => true,
-                'expired' => true
-            ]);
-            return;
+    private function qr_authorized($needsSchema = true)
+    {
+        $auth = $this->_authorize_liveqr();
+        if (!$auth) {
+            $this->qr_json(401, ['status' => false, 'message' => 'Unauthorized']);
+            return false;
         }
+        $this->load->model('Attendance_model');
+        // The polling of a shown code only reads; making a code writes, so it needs the new schema.
+        if ($needsSchema && !$this->Attendance_model->qr_schema_ready()) {
+            $this->qr_json(503, ['status' => false, 'message' => 'Skema presensi QR belum diperbarui. Hubungi IT.']);
+            return false;
+        }
+        return $auth;
+    }
 
-        $used    = ($row->used_at !== null);
-        $expired = (strtotime($row->expired_at) < time());
-
-        echo json_encode([
-            'status'     => true,
-            'used'       => $used,
-            'expired'    => $expired,
-            'created_at' => $row->created_at,
-            'expired_at' => $row->expired_at
-        ]);
+    private function qr_json($http, array $data)
+    {
+        $this->output->set_status_header($http)->set_content_type('application/json')
+            ->set_header('Cache-Control: no-store')->set_output(json_encode($data));
     }
 }
