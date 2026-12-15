@@ -15,6 +15,7 @@ class FakeDb {
     function query($sql, $bind = array()) {
         if (strpos($sql, 'GET_LOCK') !== false) return new FakeResult(array((object) array('ok' => $this->locked ? 0 : 1)));
         if (strpos($sql, 'RELEASE_LOCK') !== false) return true;
+        if (strpos($sql, 'SET SESSION lock_wait_timeout') === 0) { $this->timeouts = (isset($this->timeouts) ? $this->timeouts : 0) + 1; return true; }
         if (strpos($sql, 'CREATE TABLE IF NOT EXISTS schema_migrations') === 0) { $this->hasTable = true; return true; }
         if (strpos($sql, 'SELECT name, checksum') === 0) return new FakeResult($this->done);
         if (strpos($sql, 'INSERT INTO schema_migrations') === 0) { $this->done[] = (object) array('name' => $bind[0], 'checksum' => $bind[1]); return true; }
@@ -42,6 +43,7 @@ check(array_column($real->status('before_switch'), 'state') === array('pending',
 check($a->hasTable === false && $a->ran === array(), 'status changes nothing');
 check($real->run('before_switch', $say) === true, 'shipped before_switch files run: ' . implode(' / ', $log));
 check(count($a->ran) >= 5 && count($s->ran) === 2 && count($a->done) === 5, 'each database got its own statements');
+check(isset($a->timeouts) && isset($s->timeouts), 'statements run with a short lock wait, so a busy table is not queued behind');
 $before = count($a->ran) + count($s->ran);
 check($real->run('before_switch', $say) === true && count($a->ran) + count($s->ran) === $before, 'second run does nothing');
 check($real->run('after_switch', $say) === true && strpos(end($s->ran), 'slip_verified = 1') !== false, 'after_switch approves employees');

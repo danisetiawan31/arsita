@@ -7,8 +7,8 @@
     <title>Scan QR & Riwayat Presensi ARSITA</title>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" integrity="sha384-/o6I2CkkWC//PSjvWC/eYN7l3xM3tJm8ZzVkCOfp//W05QcE3mlGskpoHB6XqI+B" crossorigin="anonymous">
-    <link rel="icon" href="../../absen_qr/assets/image/favicon.ico" type="image/x-icon">
-    <link rel="shortcut icon" href="../../absen_qr/assets/image/favicon.ico" type="image/x-icon">
+    <link rel="icon" href="../assets/image/favicon.ico" type="image/x-icon">
+    <link rel="shortcut icon" href="../assets/image/favicon.ico" type="image/x-icon">
     <link rel="stylesheet" href="css/style.css">
     <link rel="stylesheet" href="vendor/select2/select2.min.css?v=4.1.0-rc.0">
     <link rel="stylesheet" href="css/account.css?v=20261022_account_css_repaired_1">
@@ -31,7 +31,7 @@
             font-family: Inter, system-ui, Arial;
             position: relative;
 
-            background-image: url('../../absen_qr/assets/image/bg-arsita.jpg');
+            background-image: url('../assets/image/bg-arsita.jpg');
             background-repeat: no-repeat;
             background-size: cover;
             background-position: center;
@@ -358,7 +358,7 @@
             background: linear-gradient(135deg, #8B5E3C, #A47148);
             background: linear-gradient(135deg, #793b02ff, #653a22);
             */
-            background-image: url('../../absen_qr/assets/image/bg-arsita.jpg');
+            background-image: url('../assets/image/bg-arsita.jpg');
             background-size: cover;
             background-position: top;
             background-color: #793b02;
@@ -1221,7 +1221,7 @@
             background: linear-gradient(135deg, #8B5E3C, #A47148);
             background: linear-gradient(135deg, #793b02ff, #653a22);
             */
-            background-image: url('../../absen_qr/assets/image/bg-arsita.jpg');
+            background-image: url('../assets/image/bg-arsita.jpg');
             background-size: cover;
             background-position: center;
             background-color: #793b02;
@@ -1293,7 +1293,7 @@
 
         #calendarNav {
             background: #7a3b12;
-            background-image: url('../../absen_qr/assets/image/bg-arsita.jpg');
+            background-image: url('../assets/image/bg-arsita.jpg');
             background-size: cover;
             background-position: center;
             background-blend-mode: multiply;
@@ -1715,7 +1715,7 @@
         /* Jadwal */
         #jadwalCalendarNav {
             background: #7a3b12;
-            background-image: url('../../absen_qr/assets/image/bg-arsita.jpg');
+            background-image: url('../assets/image/bg-arsita.jpg');
             background-size: cover;
             background-position: center;
             background-blend-mode: multiply;
@@ -4736,7 +4736,7 @@
 
             background:
                 linear-gradient(135deg, rgba(96, 42, 7, .96), rgba(161, 77, 9, .91)),
-                url('../../absen_qr/assets/image/bg-arsita.jpg');
+                url('../assets/image/bg-arsita.jpg');
 
             background-size: cover;
             background-position: center;
@@ -10797,7 +10797,7 @@
             // ===== CALL API =====
             try {
                 const response = await fetch(
-                    "https://rsup-drsitanala.net/absen_qr/index.php/api/auth/reset_pin",
+                    API_BASE + "auth/reset_pin",
                     {
                         method: "POST",
                         headers: {
@@ -10951,7 +10951,7 @@
 
             try {
                 const response = await fetch(
-                    "https://rsup-drsitanala.net/absen_qr/index.php/api/attendance/cuti_submit",
+                    API_BASE + "attendance/cuti_submit",
                     {
                         method: "POST",
                         cache: "no-store",
@@ -11007,7 +11007,7 @@
                 let verified = false;
                 try {
                     const historyResponse = await fetch(
-                        "https://rsup-drsitanala.net/absen_qr/index.php/api/attendance/cuti_history?_=" + Date.now(),
+                        API_BASE + "attendance/cuti_history?_=" + Date.now(),
                         {
                             cache: "no-store",
                             headers: {
@@ -11100,7 +11100,7 @@
         });
     </script>
     <script>
-        const BASE_URL = "https://rsup-drsitanala.net/absen_qr/index.php/api/";
+        const BASE_URL = API_BASE;
 
         // buka popup riwayat cuti
         document.getElementById("btnShowCutiHistory").onclick = (e) => {
@@ -11137,7 +11137,7 @@
             const selectedYear = document.getElementById("filterYear").value;
 
             const res = await fetch(
-                "https://rsup-drsitanala.net/absen_qr/index.php/api/attendance/cuti_history",
+                API_BASE + "attendance/cuti_history",
                 {
                     headers: { "Authorization": "Bearer " + token }
                 }

@@ -133,6 +133,9 @@ class Sql_migrator
                 continue;
             }
             $db = $this->dbs[$file['group']];
+            // Other applications may use the same tables. Give up after 5 s instead of queueing behind
+            // a long query, which would also hold up every other query on that table.
+            $db->query('SET SESSION lock_wait_timeout = 5');
             foreach ($file['sql'] as $statement) {
                 if ($db->query($statement) === false) {
                     $error = $db->error();
