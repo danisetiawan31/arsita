@@ -271,7 +271,7 @@
                 </div>
                 <button type="submit">Masuk</button>
                 <!-- <a href="https://rsup-drsitanala.net/absen_qr/index.php/admin/liveqr" class="login-btn">LiveQRI</a> -->
-                <a href="https://rsup-drsitanala.net/absen_qr/index.php/admin/liveqr" class="login-btn-qr">
+                <a href="<?= base_url('index.php/admin/liveqr') ?>" class="login-btn-qr">
                     <i class="bi bi-qr-code"></i> Live QR Presensi
                 </a>
             </form>
