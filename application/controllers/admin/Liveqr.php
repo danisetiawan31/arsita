@@ -2,6 +2,11 @@
 
 class Liveqr extends CI_Controller
 {
+    // How long one attendance QR lives, in seconds. Fixed, not a setting: the Android API and
+    // the other screens must use the same value, or their checks disagree. Must equal
+    // Attendance::QR_TTL_SECONDS in controllers/api/Attendance.php.
+    const QR_TTL_SECONDS = 15;
+
     public function __construct()
     {
         parent::__construct();
@@ -307,8 +312,7 @@ JS;
         $now = time();
 
         // TTL QR
-        $ttl = (int)$this->config->item('qr_ttl_seconds');
-        if ($ttl <= 0) $ttl = 5;
+        $ttl = self::QR_TTL_SECONDS;
 
         $exp = $now + $ttl;
 

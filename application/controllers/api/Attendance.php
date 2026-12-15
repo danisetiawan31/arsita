@@ -2,6 +2,9 @@
 
 class Attendance extends CI_Controller
 {
+    // Must equal Liveqr::QR_TTL_SECONDS in controllers/admin/Liveqr.php (fixed, not a setting).
+    const QR_TTL_SECONDS = 15;
+
     protected $db_siap;
     public function __construct()
     {
@@ -170,9 +173,7 @@ class Attendance extends CI_Controller
         }
 
         /* ================= QR EXPIRED ================= */
-        $ttl   = (int) $this->config->item('qr_ttl_seconds');
-        $drift = (int) $this->config->item('qr_allowed_drift_seconds');
-        if (empty($payload['ts']) || (time() - (int)$payload['ts']) > ($ttl + $drift)) {
+        if (empty($payload['ts']) || (time() - (int)$payload['ts']) >= self::QR_TTL_SECONDS) {
             echo json_encode(['status' => false, 'message' => 'QR expired']);
             return;
         }

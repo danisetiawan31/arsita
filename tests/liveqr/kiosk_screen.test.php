@@ -126,4 +126,11 @@ check(strpos($view, "select.addEventListener('change'") !== false && !preg_match
 check(strpos(file_get_contents($root . '/application/controllers/admin/Liveqr.php'), 'function kiosk_logout') === false, 'the old logout link is gone');
 check(strpos(file_get_contents($root . '/application/views/admin/live_qr_kiosk_login_view.php'), 'login?next=liveqr') !== false, 'the activation page sends admins to log in and come back');
 
+// ---- a QR lives a fixed 15 seconds, whatever an old config file says
+class RecordingSignature { public $last; function sign($p) { $this->last = $p; return 'signed.' . $p['location_id']; } }
+$db = world(); $c = screen($db, $admin); $c->signature_lib = new RecordingSignature(); $c->config->items['qr_ttl_seconds'] = 23;
+token($c, 1); $p = $c->signature_lib->last; $row = end($db->tables['q_nonces']);
+check($p['exp'] - $p['ts'] === 15, 'the signed QR expires 15 seconds after it was made, not by the config value');
+check(strtotime($row->expired_at) - strtotime($row->created_at) === 15, 'the stored QR record expires after 15 seconds too');
+
 done('Live QR screen');
