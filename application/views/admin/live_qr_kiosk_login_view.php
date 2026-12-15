@@ -87,12 +87,13 @@
             <?php if (isset($this->security)): ?>
                 <input type="hidden" name="<?= htmlspecialchars($this->security->get_csrf_token_name(), ENT_QUOTES, 'UTF-8') ?>" value="<?= htmlspecialchars($this->security->get_csrf_hash(), ENT_QUOTES, 'UTF-8') ?>">
             <?php endif; ?>
-            <input type="password" name="kiosk_key" placeholder="Kunci Kiosk" required autocomplete="off" autofocus>
+            <input type="text" name="kiosk_key" placeholder="Kunci layar (8 karakter)" maxlength="12" required autocomplete="off" autocapitalize="characters" spellcheck="false" autofocus>
             <button type="submit">Aktifkan Layar</button>
         </form>
 
         <div class="links">
-            <a href="<?= base_url('index.php/admin/login') ?>">Kembali ke Login Admin</a>
+            <p>Belum punya kunci? Admin membuatnya di dashboard, menu <strong>Kunci Layar QR</strong>.</p>
+            <a href="<?= base_url('index.php/admin/login?next=liveqr') ?>">Masuk sebagai Admin</a>
         </div>
     </div>
 </body>

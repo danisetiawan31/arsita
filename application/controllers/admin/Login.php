@@ -4,6 +4,11 @@ class Login extends CI_Controller
 {
     public function index()
     {
+        // the Live QR screen links here with ?next=liveqr: come back to it, not the dashboard
+        if ($this->input->get('next') === 'liveqr') {
+            $this->session->set_userdata('login_next', ['to' => 'liveqr', 'until' => time() + 600]);
+        }
+
         if ($this->session->userdata('login')) {
             $this->_redirect_by_role();
             return;
@@ -23,6 +28,16 @@ class Login extends CI_Controller
 
         if (!$username || !$password) {
             $this->session->set_flashdata('error', 'Username & Password wajib diisi');
+            redirect('admin/login');
+            return;
+        }
+
+        // one attempt per picture, right or wrong
+        $expected = (string) $this->session->userdata('captcha_code');
+        $this->session->unset_userdata('captcha_code');
+        $typed = strtoupper(trim((string) $this->input->post('captcha')));
+        if ($expected === '' || !hash_equals($expected, $typed)) {
+            $this->session->set_flashdata('error', 'Kode captcha salah');
             redirect('admin/login');
             return;
         }
@@ -204,6 +219,7 @@ class Login extends CI_Controller
     public function _remap($method, $params = [])
     {
         if (strcasecmp((string) $method, 'complete_mfa_session') === 0
+            || strcasecmp((string) $method, 'landing') === 0
             || strncmp((string) $method, '_', 1) === 0
             || !method_exists($this, (string) $method)) {
             show_404();
@@ -237,6 +253,15 @@ class Login extends CI_Controller
         ]);
     }
 
+    /** Where a signed-in account goes: the Live QR screen if it asked for that (admins only), else the dashboard. */
+    public static function landing($ci)
+    {
+        $next = $ci->session->userdata('login_next');
+        $ci->session->unset_userdata('login_next');
+        $wantsScreen = is_array($next) && ($next['to'] ?? '') === 'liveqr' && (int) ($next['until'] ?? 0) >= time();
+        return ($wantsScreen && $ci->session->userdata('role') === 'admin') ? 'admin/liveqr' : 'admin/dashboard';
+    }
+
     // =============================
     // REDIRECT ROLE
     // =============================
@@ -245,7 +270,7 @@ class Login extends CI_Controller
         $role = $this->session->userdata('role');
 
         if ($role == 'admin') {
-            redirect('admin/dashboard');
+            redirect(self::landing($this));
         } elseif ($role == 'user' || $role == 'approver_simrs') {
             redirect('admin/dashboard');
         } else {

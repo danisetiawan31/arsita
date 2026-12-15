@@ -152,6 +152,80 @@
                 opacity: .4;
             }
         }
+        .menu-btn {
+            background: none;
+            border: 0;
+            padding: 0;
+            color: #fff;
+            font: inherit;
+            text-decoration: underline;
+            cursor: pointer;
+        }
+
+        #pwModal {
+            display: none;
+            position: fixed;
+            inset: 0;
+            z-index: 50;
+            background: rgba(15, 23, 42, .6);
+            align-items: center;
+            justify-content: center;
+        }
+
+        #pwModal form {
+            background: #fff;
+            border-radius: 12px;
+            padding: 22px;
+            width: min(92vw, 340px);
+            box-sizing: border-box;
+        }
+
+        #pwModal h3 {
+            margin: 0 0 6px;
+        }
+
+        #pwModal p {
+            margin: 0 0 12px;
+            font-size: 13px;
+            color: #475569;
+        }
+
+        #pwModal input {
+            width: 100%;
+            box-sizing: border-box;
+            padding: 10px 12px;
+            margin-bottom: 10px;
+            border: 1px solid #cbd5e1;
+            border-radius: 8px;
+        }
+
+        #pwModal .row {
+            display: flex;
+            gap: 8px;
+            justify-content: flex-end;
+        }
+
+        #pwModal button {
+            padding: 9px 14px;
+            border: 0;
+            border-radius: 8px;
+            background: #653a22;
+            color: #fff;
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        #pwModal button[type=button] {
+            background: #e2e8f0;
+            color: #334155;
+        }
+
+        #pwError {
+            color: #b91c1c;
+            font-size: 13px;
+            min-height: 18px;
+            margin-bottom: 6px;
+        }
     </style>
 </head>
 
@@ -163,9 +237,10 @@
         <div class="admin">
             👤 <?= html_escape($display_name ?? ($this->session->userdata('admin_name') ?: 'Live QR')) ?> |
             <?php if (($auth_mode ?? 'admin') === 'kiosk'): ?>
-                <a href="<?= base_url('index.php/admin/liveqr/kiosk_logout') ?>" style="color:#fff;">Keluar Kiosk</a>
-            <?php else: ?>
-                <a href="<?= base_url('index.php/admin/login/logout') ?>" style="color:#fff;">Logout</a>
+                <button type="button" class="menu-btn" onclick="askPassword('leave', 'Keluar dari mode layar')">Keluar Kiosk</button>
+            <?php elseif (($auth_mode ?? 'admin') === 'admin'): ?>
+                <button type="button" class="menu-btn" onclick="askPassword('keys', 'Buka Kelola Kunci')">Kelola Kunci</button> |
+                <button type="button" class="menu-btn" onclick="askPassword('logout', 'Logout')">Logout</button>
             <?php endif; ?>
         </div>
     </div>
@@ -177,7 +252,9 @@
             <h2>Pilih Lokasi</h2>
 
             <select id="locationSelect">
-                <option value="">-- Pilih Lokasi --</option>
+                <?php if (($auth_mode ?? 'admin') !== 'kiosk'): ?>
+                    <option value="">-- Pilih Lokasi --</option>
+                <?php endif; ?>
                 <?php foreach ($locations as $l): ?>
                     <option value="<?= $l->id ?>">
                         <?= htmlspecialchars($l->name) ?>
@@ -199,114 +276,208 @@
         </div>
     </div>
 
+    <!-- ===== PASSWORD PROMPT for the buttons in the header ===== -->
+    <div id="pwModal">
+        <form id="pwForm" autocomplete="off">
+            <h3 id="pwTitle"></h3>
+            <p><?= ($auth_mode ?? 'admin') === 'kiosk'
+                    ? 'Masukkan username dan password admin.'
+                    : 'Masukkan kembali password akun Anda.' ?></p>
+            <?php if (($auth_mode ?? 'admin') === 'kiosk'): ?>
+                <input type="text" id="pwUser" placeholder="Username admin" autocomplete="off">
+            <?php endif; ?>
+            <input type="password" id="pwPass" placeholder="Password" autocomplete="off" required>
+            <div id="pwError"></div>
+            <div class="row">
+                <button type="button" onclick="closePassword()">Batal</button>
+                <button type="submit">Lanjut</button>
+            </div>
+        </form>
+    </div>
+
     <script src="<?= base_url('assets/vendor/qrcode/qrcode.min.js') ?>"></script>
     <script>
+        // This screen runs unattended: it must come back by itself after a network
+        // outage, a server restart, a page reload or a PC restart.
+        const TOKEN_URL = '<?= base_url("index.php/admin/liveqr/token/") ?>';
+        const CHECK_URL = '<?= base_url("index.php/admin/liveqr/check_nonce/") ?>';
+        const LOCATION_KEY = 'arsita_liveqr_location';
+        const RETRY_MS = 3000;
+        const TIMEOUT_MS = 8000;
+
+        const select = document.getElementById('locationSelect');
+        const img = document.getElementById('qrimg');
+        const info = document.getElementById('info');
+
         let currentNonce = null;
         let currentExp = 0;
+        let retryAt = 0;
         let isGenerating = false;
+        let isChecking = false;
 
-        async function generateQR(force = false) {
+        async function request(url) {
+            const abort = new AbortController();
+            const timer = setTimeout(() => abort.abort(), TIMEOUT_MS);
+            try {
+                const r = await fetch(url, { cache: 'no-store', signal: abort.signal });
+                if (r.status === 401) {
+                    location.reload();
+                }
+                return await r.json();
+            } finally {
+                clearTimeout(timer);
+            }
+        }
 
-            if (isGenerating && !force) return;
-            isGenerating = true;
+        // never leave an expired code on screen for staff to scan
+        function showProblem(text) {
+            retryAt = Date.now() + RETRY_MS;
+            if (!currentExp || Date.now() >= currentExp) {
+                img.style.display = 'none';
+            }
+            info.innerText = text;
+        }
 
-            const img = document.getElementById('qrimg');
-            const info = document.getElementById('info');
-            const locationId = document.getElementById('locationSelect').value;
+        async function generateQR() {
+            const locationId = select.value;
 
             // 🔹 sebelum pilih lokasi
             if (!locationId) {
                 img.style.display = 'none';
-                info.innerText = 'Memuat QR...';
-                isGenerating = false;
+                info.innerText = 'Pilih lokasi untuk menampilkan QR';
                 return;
             }
-
-            info.innerText = 'Memuat QR...';
+            if (isGenerating) return;
+            isGenerating = true;
 
             try {
-                const r = await fetch(
-                    '<?= base_url("index.php/admin/liveqr/token/") ?>' + locationId, {
-                        cache: 'no-store'
-                    }
-                );
-
-                if (r.status === 401) {
-                    location.reload();
-                    return;
-                }
-
-                const j = await r.json();
+                const j = await request(TOKEN_URL + locationId);
+                if (locationId !== select.value) return;   // changed meanwhile: the next tick redoes it
                 if (!j.status) {
-                    info.innerText = 'Gagal generate QR';
+                    showProblem('Gagal generate QR, mencoba lagi...');
                     return;
                 }
-
-                currentNonce = j.nonce;
-                currentExp = j.exp * 1000;
 
                 var qr = qrcode(0, 'M');
                 qr.addData(String(j.qr_url));
                 qr.make();
                 img.src = qr.createDataURL(8, 2);
-
                 img.style.display = 'block';
 
-                info.innerText =
-                    'Kadaluarsa: ' + new Date(currentExp).toLocaleTimeString();
+                currentNonce = j.nonce;
+                currentExp = j.exp * 1000;
+                info.innerText = 'Kadaluarsa: ' + new Date(currentExp).toLocaleTimeString();
 
             } catch (e) {
                 console.error(e);
-                info.innerText = 'Error generate QR';
+                showProblem('Koneksi terputus. Menyambung kembali...');
             } finally {
                 isGenerating = false;
             }
         }
 
+        // drop the current code and ask for a new one now
+        function renew() {
+            currentNonce = null;
+            currentExp = 0;
+            retryAt = 0;
+            generateQR();
+        }
+
         async function checkCurrent() {
-            if (!currentNonce || isGenerating) return;
+            if (!currentNonce || isGenerating || isChecking) return;
+            isChecking = true;
 
             try {
-                const r = await fetch(
-                    '<?= base_url("index.php/admin/liveqr/check_nonce/") ?>' + currentNonce, {
-                        cache: 'no-store'
-                    }
-                );
-
-                if (r.status === 401) {
-                    location.reload();
-                    return;
+                const j = await request(CHECK_URL + currentNonce);
+                if (j.used || j.expired) {
+                    console.log(j.used ? 'QR USED → regenerate' : 'QR EXPIRED → regenerate');
+                    renew();
                 }
-
-                const j = await r.json();
-
-                if (j.used) {
-                    console.log('QR USED → regenerate');
-                    generateQR(true);
-                } else if (j.expired) {
-                    console.log('QR EXPIRED → regenerate');
-                    generateQR(true);
-                }
-
             } catch (e) {
                 console.error(e);
+            } finally {
+                isChecking = false;
             }
         }
 
-        // 🔹 ganti lokasi → QR baru
-        document.getElementById('locationSelect')
-            .addEventListener('change', () => generateQR(true));
+        // 🔹 ganti lokasi → QR baru, dan diingat untuk berikutnya
+        select.addEventListener('change', () => {
+            localStorage.setItem(LOCATION_KEY, select.value);
+            img.style.display = 'none';
+            renew();
+        });
 
-        // 🔹 cek expired lokal (lebih responsif)
+        // 🔹 pulihkan lokasi terakhir; jika hanya ada satu lokasi, pakai itu
+        const saved = localStorage.getItem(LOCATION_KEY);
+        if (saved && [...select.options].some(o => o.value === saved)) {
+            select.value = saved;
+        } else if (select.options.length === 2) {
+            select.selectedIndex = 1;
+        }
+        generateQR();
+
+        // 🔹 tidak ada QR yang masih berlaku → minta lagi sampai berhasil
         setInterval(() => {
-            if (currentExp && Date.now() >= currentExp) {
-                console.log('LOCAL TTL EXPIRED');
-                generateQR(true);
+            if (select.value && Date.now() >= retryAt && (!currentExp || Date.now() >= currentExp)) {
+                generateQR();
             }
         }, 500);
 
         // 🔹 cek nonce dipakai
         setInterval(checkCurrent, 1000);
+
+        window.addEventListener('online', () => { retryAt = 0; });
+
+        // 🔹 tombol di header meminta password dulu (kecuali pilihan lokasi)
+        let pendingAction = '';
+        const pwModal = document.getElementById('pwModal');
+
+        function askPassword(action, title) {
+            pendingAction = action;
+            document.getElementById('pwTitle').innerText = title;
+            document.getElementById('pwError').innerText = '';
+            document.getElementById('pwPass').value = '';
+            pwModal.style.display = 'flex';
+            (document.getElementById('pwUser') || document.getElementById('pwPass')).focus();
+        }
+
+        function closePassword() {
+            pwModal.style.display = 'none';
+            pendingAction = '';
+        }
+
+        document.getElementById('pwForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const error = document.getElementById('pwError');
+            error.innerText = '';
+            try {
+                // the page can stay open for days, so ask for a current CSRF token
+                const t = await request('<?= base_url("index.php/admin/liveqr/csrf") ?>');
+                const body = new FormData();
+                body.append(t.name, t.hash);
+                body.append('action', pendingAction);
+                body.append('password', document.getElementById('pwPass').value);
+                const user = document.getElementById('pwUser');
+                if (user) body.append('username', user.value);
+                const r = await fetch('<?= base_url("index.php/admin/liveqr/confirm") ?>', { method: 'POST', body: body, cache: 'no-store' });
+                const j = await r.json();
+                if (j.ok) {
+                    location.href = j.redirect;
+                    return;
+                }
+                error.innerText = j.message || 'Gagal.';
+                document.getElementById('pwPass').value = '';
+            } catch (err) {
+                error.innerText = 'Tidak bisa terhubung. Coba lagi.';
+            }
+        });
+
+        // 🔹 reload saat offline / server mati: halaman tunggu yang mencoba lagi sendiri
+        if ('serviceWorker' in navigator) {
+            const scope = location.pathname.replace(/(\/index)?\/?$/, '');
+            navigator.serviceWorker.register(scope + '/sw', { scope: scope }).catch(e => console.warn(e));
+        }
     </script>
 
 </body>

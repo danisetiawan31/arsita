@@ -214,6 +214,6 @@ class Mfa extends CI_Controller
             'tmp_setup_mfa_secret',
         ]);
 
-        redirect('admin/dashboard');
+        redirect(Login::landing($this));
     }
 }

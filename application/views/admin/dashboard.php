@@ -1050,6 +1050,17 @@
                     </a>
                 </div>
 
+                <!-- === KUNCI LAYAR QR === -->
+                <div class="card card-live">
+                    <a href="<?= base_url('index.php/admin/kiosk_keys') ?>">
+                        <div class="icon"><i class="fa-solid fa-key"></i></div>
+                        <div class="card-title">Kunci Layar QR</div>
+                        <div class="card-desc">
+                            Buat, nonaktifkan, dan pasang kunci layar presensi
+                        </div>
+                    </a>
+                </div>
+
                 <!-- === MASTER ==== -->
                 <div class="card card-master">
                     <a href="<?= base_url('index.php/admin/master') ?>">

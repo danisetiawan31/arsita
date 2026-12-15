@@ -38,10 +38,10 @@ foreach (array("ALTER TABLE t ADD COLUMN IF NOT EXISTS a DECIMAL(10,2) NOT NULL 
 $a = new FakeDb(); $s = new FakeDb();
 $real = new Sql_migrator(array('dbs' => array('default' => $a, 'siap' => $s)));
 $log = array(); $say = function ($l) use (&$log) { $log[] = $l; };
-check(array_column($real->status('before_switch'), 'state') === array('pending', 'pending', 'pending', 'pending'), 'four pending at first');
+check(array_column($real->status('before_switch'), 'state') === array('pending', 'pending', 'pending', 'pending', 'pending'), 'five pending at first');
 check($a->hasTable === false && $a->ran === array(), 'status changes nothing');
 check($real->run('before_switch', $say) === true, 'shipped before_switch files run: ' . implode(' / ', $log));
-check(count($a->ran) >= 4 && count($s->ran) === 2 && count($a->done) === 4, 'each database got its own statements');
+check(count($a->ran) >= 5 && count($s->ran) === 2 && count($a->done) === 5, 'each database got its own statements');
 $before = count($a->ran) + count($s->ran);
 check($real->run('before_switch', $say) === true && count($a->ran) + count($s->ran) === $before, 'second run does nothing');
 check($real->run('after_switch', $say) === true && strpos(end($s->ran), 'slip_verified = 1') !== false, 'after_switch approves employees');

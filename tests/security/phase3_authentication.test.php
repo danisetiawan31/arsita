@@ -502,6 +502,24 @@ $login->auth_throttle_db = new P3ThrottleDb();
 // Attempting first-time MFA setup without an admin-issued token when an admin already has MFA must fail
 $login->input->postMap = ['username' => 'op_user', 'password' => 'pass-2'];
 $redir = '';
+
+// The captcha is compared on the server, and each picture is good for one attempt
+foreach (['' => 'no code', 'AB' => 'two characters', 'ZZZZZ' => 'a wrong code', 'K7M' => 'part of the code'] as $typed => $what) {
+    $login->session = new P3Session();
+    $login->session->data['captcha_code'] = 'K7M9Q';
+    $login->input->postMap['captcha'] = $typed;
+    try { $login->proses(); } catch (RuntimeException $e) { $redir = $e->getMessage(); }
+    p3_check($redir === 'REDIRECT:admin/login' && ($login->session->flash['error'] ?? '') === 'Kode captcha salah'
+        && !$login->session->userdata('captcha_code'), "Login::proses rejects {$what} and discards the picture's code");
+}
+$login->session = new P3Session();
+$login->input->postMap['captcha'] = '';
+try { $login->proses(); } catch (RuntimeException $e) { $redir = $e->getMessage(); }
+p3_check(($login->session->flash['error'] ?? '') === 'Kode captcha salah', 'Login::proses rejects a session that never loaded a picture');
+
+$login->session = new P3Session();
+$login->session->data['captcha_code'] = 'K7M9Q';
+$login->input->postMap['captcha'] = ' k7m9q ';   // case and stray spaces are forgiven
 try { $login->proses(); } catch (RuntimeException $e) { $redir = $e->getMessage(); }
 p3_check($redir === 'REDIRECT:admin/login' && !$login->session->userdata('tmp_setup_mfa'),
     'Login::proses refuses self-enrolment when admin has not issued an MFA enrolment token');
@@ -513,6 +531,7 @@ $unissuedOperator->mfa_enroll_expires_at = date('Y-m-d H:i:s', time() + 3600);
 $unissuedOperator->mfa_secret = $secret;
 
 $login->session = new P3Session();
+$login->session->data['captcha_code'] = 'K7M9Q';
 try { $login->proses(); } catch (RuntimeException $e) { $redir = $e->getMessage(); }
 p3_check($redir === 'REDIRECT:admin/mfa/force_setup' && $login->session->userdata('tmp_setup_mfa') === 2,
     'Login::proses proceeds to force_setup with valid admin-issued enrolment token');
