@@ -13,7 +13,7 @@ class SingleDevice {
             $controller = strtolower($CI->router->fetch_class());
             $method = strtolower($CI->router->fetch_method());
             if (in_array($controller, array('auth', 'auth_karyawan', 'attendance',
-                'simrs_access', 'simrs_doctor_login'), true)
+                'simrs_access', 'simrs_doctor_login', 'platform_gate'), true)
                 || ($controller === 'tracking' && in_array($method, array('save', 'save_batch'), true))
                 || ($controller === 'payroll' && $method === 'slip_ticket')) return;
         }

@@ -7,3 +7,13 @@ $config['pin_pepper'] = 'CHANGE_ME_PIN_PEPPER_64_RANDOM_HEX_CHARS';
 $config['qr_ttl_seconds'] = 23; // token valid seconds
 $config['qr_allowed_drift_seconds'] = 5; // tolerance
 $config['qr_logo'] = defined('FCPATH') ? FCPATH . 'assets/image/logo-kemenkes.png' : 'assets/image/logo-kemenkes.png';
+
+// Optional rollout switches (defaults shown).
+// $config['liveqr_require_key'] = true;   // false: QR screens need no key or login
+// $config['pin_max_per_ip'] = 30;         // wrong PINs per IP in 15 minutes
+// $config['pin_max_per_ip_daily'] = 150;  // wrong PINs per IP in 24 hours
+
+// Force Android users to use the Android app: true = enabled, false = not enabled.
+// Enabled: the employee web app works on iPhone and iPad only (Android is told to
+// use the app, computers are blocked). Keep false until the Android app is ready.
+$config['force_android_app'] = false;

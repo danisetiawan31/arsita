@@ -23,6 +23,12 @@ class Liveqr extends CI_Controller
             ];
         }
 
+        // Rollout switch: `$config['liveqr_require_key'] = false;` keeps screens working
+        // until each one has a key. Anyone with the address can then display a QR.
+        if ($this->config->item('liveqr_require_key') === false) {
+            return ['mode' => 'open', 'label' => 'Layar QR'];
+        }
+
         $cookieVal = isset($_COOKIE[Liveqr_kiosk_auth::COOKIE_NAME])
             ? (string) $_COOKIE[Liveqr_kiosk_auth::COOKIE_NAME]
             : '';
