@@ -44,12 +44,12 @@ Known failures:
 
 ## Live systems and Docker
 
-- `config.php`, `database.php`, `client_web/js/app.js`, `app_tracking.js` and `scan.html` point at the production URL or a LAN database. Run the app locally only through the Docker setup in `.agents/docker/`, never as it stands.
+- `config.php`, `database.php`, `client_web/js/app.js` and `app_tracking.js` point at the production URL or a LAN database (`scan.html` and `index.html` take their address from `app.js`; the admin login link uses `base_url`). Run the app locally only through the Docker setup in `.agents/docker/`, never as it stands.
 - Docker overrides these from `.agents/docker/`: `php/` (config, database) and `nginx/default.conf` (URL rewrite, PHP allowlist). A new direct PHP entry point must be added to that allowlist; a new top-level or `application/` folder to `compose.yaml`.
 - A file with a copy in `.agents/changes/` runs from that copy in Docker.
 - The local schema (`.agents/docker/db/`) was rebuilt from the code. A query using a new table or column needs it added there, then `down -v`.
 - The server is Windows: match filename case exactly, because other systems are case-sensitive.
-- Schema changes for the server go in `application/migrations/auto/<before_switch|after_switch>/<default|siap>/NNN_name.sql`, applied with `php index.php migrate` (CLI only; additive statements only). Older files in `database/` and `application/migrations/sql/` are applied by hand. CI's own Migration library is not used.
+- Schema changes for the server go in `application/migrations/auto/<before_switch|after_switch>/<default|siap>/NNN_name.sql`, applied with `php index.php migrate` (CLI only; additive statements only). It follows the `database.php` of the folder it runs in and prints the databases it connected to; `migrate run <word>` and `migrate after_switch <word>` refuse unless both database names contain the word (for example `develop`). Older files in `database/` and `application/migrations/sql/` are applied by hand. CI's own Migration library is not used.
 
 ## Architecture
 

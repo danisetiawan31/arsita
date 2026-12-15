@@ -7,6 +7,10 @@
  *   php index.php migrate run             apply what is needed before switching versions
  *   php index.php migrate after_switch    apply what is needed once the new version is live
  *
+ * Every command first prints the database each group is connected to. Add a word after the command
+ * (php index.php migrate run develop) and it refuses to change anything unless both database names
+ * contain that word.
+ *
  * On XAMPP: C:\xampp\php\php.exe index.php migrate
  */
 class Migrate extends CI_Controller
@@ -25,6 +29,26 @@ class Migrate extends CI_Controller
             $dbs[$group] = $db;
         }
         $this->load->library('sql_migrator', array('dbs' => $dbs));
+        $this->announce($dbs);
+    }
+
+    /** Says which databases this folder's database.php really leads to; stops on a name mismatch. */
+    private function announce(array $dbs)
+    {
+        $expect = (string) $this->uri->segment(3);
+        $wrong = false;
+        foreach ($dbs as $group => $db) {
+            $row = $db->query('SELECT DATABASE() AS name, @@hostname AS host')->row();
+            $name = $row ? (string) $row->name : '(cannot connect)';
+            echo 'database group ' . str_pad($group, 8) . ' -> ' . $name . ' on ' . ($row ? $row->host : $db->hostname) . PHP_EOL;
+            if ($expect !== '' && strpos($name, $expect) === false) {
+                $wrong = true;
+            }
+        }
+        if ($wrong) {
+            echo 'STOPPED: a database name does not contain "' . $expect . '". Nothing was changed.' . PHP_EOL;
+            exit(1);
+        }
     }
 
     public function index()
@@ -38,12 +62,12 @@ class Migrate extends CI_Controller
         echo PHP_EOL . 'Nothing was changed. Back up both databases before applying.' . PHP_EOL;
     }
 
-    public function run()
+    public function run($expect = '')
     {
         $this->apply('before_switch');
     }
 
-    public function after_switch()
+    public function after_switch($expect = '')
     {
         $this->apply('after_switch');
     }
