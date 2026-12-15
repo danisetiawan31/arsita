@@ -1012,7 +1012,12 @@ class Rekap_bulanan extends CI_Controller
                 } elseif (isset($cuti[$u->karyawanid][$date])) {
                     $cell = strtoupper($cuti[$u->karyawanid][$date]);
                 }
-                Spreadsheet_safe::textByColRow($sheet, $col++, $row, $cell);
+                // present is a number so Excel can sum it; leave codes are stored text
+                if ($cell === '1') {
+                    Spreadsheet_safe::numberByColRow($sheet, $col++, $row, 1);
+                } else {
+                    Spreadsheet_safe::textByColRow($sheet, $col++, $row, $cell);
+                }
             }
 
             Spreadsheet_safe::numberByColRow($sheet, $col++, $row, $totalHadir[$u->karyawanid] ?? 0);

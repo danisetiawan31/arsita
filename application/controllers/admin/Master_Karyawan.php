@@ -15,7 +15,7 @@ class Master_Karyawan extends CI_Controller
         }
 
         $this->load->library('pagination');
-        $this->load->model('master/Karyawan_model', 'Karyawan_model');
+        $this->load->model('master/Master_karyawan_model', 'Karyawan_model');
         $this->load->model('Karyawan_model', 'Auth_karyawan_model');
 
         $this->db_siap  = $this->load->database('siap', true);

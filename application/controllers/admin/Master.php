@@ -10,7 +10,7 @@ class Master extends CI_Controller
         if (!$this->session->userdata('admin_login')) {
             redirect('admin/login');
         }
-        $this->load->model('master/Karyawan_model', 'Karyawan_model');
+        $this->load->model('master/Master_karyawan_model', 'Karyawan_model');
     }
 
     // Halaman dashboard

@@ -1,6 +1,7 @@
 <?php defined('BASEPATH') or exit('No direct script access allowed');
 
-class Karyawan_model extends CI_Model
+// Own class name: models/Karyawan_model.php also declares Karyawan_model, and PHP keeps only one.
+class Master_karyawan_model extends CI_Model
 {
     protected $db_siap;
     protected $db_absen;

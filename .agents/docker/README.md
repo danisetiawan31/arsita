@@ -67,7 +67,7 @@ docker compose -f .agents/docker/compose.yaml run --rm load-data
 
 ## iPhone and iPad only
 
-The employee web app is blocked on Android and desktop (`client_web/js/platform-gate.js`).
+When `force_android_app` is true in `qr_config.php` (default false), the employee web app is blocked on Android and desktop (`client_web/js/platform-gate.js`).
 To use it from a computer, open the browser developer tools, turn on device
 emulation, pick an **iPhone** preset and reload.
 

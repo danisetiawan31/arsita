@@ -49,7 +49,7 @@ Known failures:
 - A file with a copy in `.agents/changes/` runs from that copy in Docker.
 - The local schema (`.agents/docker/db/`) was rebuilt from the code. A query using a new table or column needs it added there, then `down -v`.
 - The server is Windows: match filename case exactly, because other systems are case-sensitive.
-- Schema changes for the server are written as SQL files (`database/`, `application/migrations/sql/`) and applied by hand. CI migrations are not used.
+- Schema changes for the server go in `application/migrations/auto/<before_switch|after_switch>/<default|siap>/NNN_name.sql`, applied with `php index.php migrate` (CLI only; additive statements only). Older files in `database/` and `application/migrations/sql/` are applied by hand. CI's own Migration library is not used.
 
 ## Architecture
 
@@ -63,7 +63,7 @@ Known failures:
 - Employee phone web app: static HTML/JS in `client_web/` calling `controllers/api/` with PIN login and a JWT (`Jwt_lib`). `scan.html` handles attendance and account; `scan_simrs.html` handles SIMRS access.
 - QR display screens: `admin/Liveqr`.
 
-**iPhone/iPad only:** `client_web/js/platform-gate.js` blocks the employee web app on Android (they get the native app) and desktop, by User-Agent. It must be the first script in `<head>`; `index.html`, `scan.html` and `scan_simrs.html` load it, so a new page needs it too. It is guidance, not security: the API stays open for the Android app.
+**iPhone/iPad only (optional):** when `force_android_app` is true in `qr_config.php` (default false), `client_web/js/platform-gate.js` blocks the employee web app on Android (they get the native app) and desktop, by User-Agent. It must be the first script in `<head>`; `index.html`, `scan.html` and `scan_simrs.html` load it, so a new page needs it too. It is guidance, not security: the API stays open for the Android app.
 
 **Auth is spread out.** There is no base controller, so each controller guards itself. The `SingleDevice` hook enforces one active session per backend user and limits the `approver_simrs` role to a route allowlist; it lets anonymous requests through. A new route for that role must be added to the allowlist.
 

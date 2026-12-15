@@ -192,14 +192,16 @@ class Auth_throttle
 
     private function evaluate_pin_counts(array $counts, $inclusiveCurrentRow, $attemptId)
     {
+        $perIp = $this->server_limit('pin_max_per_ip', self::PIN_MAX_PER_IP);
+        $perIpDay = $this->server_limit('pin_max_per_ip_daily', self::PIN_MAX_PER_IP_DAILY);
         if ($inclusiveCurrentRow) {
             $devOk   = $counts['dev15m'] <= self::PIN_MAX_PER_DEVICE;
-            $ip15Ok  = $counts['ip15m'] <= self::PIN_MAX_PER_IP;
-            $ipDayOk = $counts['ip24h'] <= self::PIN_MAX_PER_IP_DAILY;
+            $ip15Ok  = $counts['ip15m'] <= $perIp;
+            $ipDayOk = $counts['ip24h'] <= $perIpDay;
         } else {
             $devOk   = $counts['dev15m'] < self::PIN_MAX_PER_DEVICE;
-            $ip15Ok  = $counts['ip15m'] < self::PIN_MAX_PER_IP;
-            $ipDayOk = $counts['ip24h'] < self::PIN_MAX_PER_IP_DAILY;
+            $ip15Ok  = $counts['ip15m'] < $perIp;
+            $ipDayOk = $counts['ip24h'] < $perIpDay;
         }
 
         $allowed = $devOk && $ip15Ok && $ipDayOk;
@@ -221,6 +223,20 @@ class Auth_throttle
             'retry_after'   => $retryAfter,
             'attempt_id'    => $attemptId,
         ];
+    }
+
+    /** Optional server override, e.g. when the whole hospital shares one IP address. */
+    private function server_limit($key, $default)
+    {
+        $ci = function_exists('get_instance') ? get_instance() : null;
+        if (!$ci || !isset($ci->config) || !method_exists($ci->config, 'item')) {
+            return $default;
+        }
+        if (method_exists($ci->config, 'load')) {
+            $ci->config->load('qr_config', false, true);
+        }
+        $value = (int) $ci->config->item($key);
+        return $value > 0 ? $value : $default;
     }
 
     private function unavailable_pin_result()
