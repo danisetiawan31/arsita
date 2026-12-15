@@ -472,7 +472,8 @@ $config['global_xss_filtering'] = FALSE;
 */
 $config['csrf_protection'] = TRUE;
 $config['csrf_token_name'] = 'csrf_test_name';
-$config['csrf_cookie_name'] = 'csrf_cookie_name';
+// Own name: another CodeIgniter site on the same host name would otherwise share (and overwrite) the default one.
+$config['csrf_cookie_name'] = 'arsita_csrf_cookie';
 $config['csrf_expire'] = 7200;
 $config['csrf_regenerate'] = FALSE;
 $config['csrf_exclude_uris'] = array('api/.*');

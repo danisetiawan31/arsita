@@ -67,8 +67,8 @@ p6_check(strpos($authSrc, 'Access-Control-Allow-Origin:*') === false
 
 // 4. Security headers (.htaccess + Docker nginx)
 $htSrc = file_get_contents(FCPATH . '.htaccess');
-p6_check(strpos($htSrc, 'Strict-Transport-Security') !== false && strpos($htSrc, 'env=HTTPS') !== false,
-    '.htaccess enables HSTS for HTTPS requests');
+p6_check(!preg_match('/^\s*Header\s[^\n]*Strict-Transport-Security/mi', $htSrc),
+    '.htaccess does not send HSTS (it would apply to every other site on the same host name)');
 p6_check(strpos($htSrc, 'Content-Security-Policy-Report-Only') !== false,
     '.htaccess sends Content-Security-Policy-Report-Only header');
 
