@@ -401,8 +401,8 @@ p2_check(strpos($attSrc, 'checkdate(') !== false && strpos($attSrc, '> 500') !==
 // ---------------------------------------------------------------------------
 // 3. S07: master/Karyawan_model omits mpin, pin, pin_sha256, token
 // ---------------------------------------------------------------------------
-require_once $root . '/application/models/master/Karyawan_model.php';
-$refKm = new ReflectionClass('Karyawan_model');
+require_once $root . '/application/models/master/Master_karyawan_model.php';
+$refKm = new ReflectionClass('Master_karyawan_model');
 $km = $refKm->newInstanceWithoutConstructor();
 $kmDb = new P2DB();
 $kmProp = $refKm->getProperty('db_siap');

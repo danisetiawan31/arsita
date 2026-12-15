@@ -315,6 +315,8 @@ if (is_file(APPPATH . 'libraries/Spreadsheet_safe.php')) {
     r2_assert($ws->getCell('C1')->getDataType() === $typeString, 'F7: leading - stored as TYPE_STRING');
     r2_assert($ws->getCell('D1')->getDataType() === $typeString, 'F7: leading @ stored as TYPE_STRING');
     r2_assert($ws->getCell('E1')->getDataType() === $typeNum && (int) $ws->getCell('E1')->getValue() === 42, 'F7: integer counts stay numeric');
+    Spreadsheet_safe::textByColRow($ws, 6, 1, 9);
+    r2_assert($ws->getCell('F1')->getDataType() === $typeNum, 'F7: an integer written through textByColRow stays numeric');
 
     foreach (['Cuti.php', 'Rekap.php', 'Rekap_bulanan.php'] as $expFile) {
         $src = file_get_contents(APPPATH . 'controllers/admin/' . $expFile);
