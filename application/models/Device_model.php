@@ -169,8 +169,16 @@ class Device_model extends CI_Model
 
     public function delete_by_karyawan($karyawanId)
     {
-        return $this->db
+        $ok = $this->db
             ->where('karyawan_id', $karyawanId)
             ->delete('user_devices');
+
+        if ($ok) {
+            // The Android app logs in again on its new device.
+            $this->load->library('Android_sessions');
+            $this->android_sessions->revoke($karyawanId);
+        }
+
+        return $ok;
     }
 }
