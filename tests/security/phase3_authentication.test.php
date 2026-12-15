@@ -373,11 +373,28 @@ p3_check($foundLegacy && (int) $foundLegacy->karyawanid === 11 && $legacyRow->pi
 p3_check($km->pin_in_use('654321') === true, 'pin_in_use detects existing PIN already assigned');
 p3_check($km->pin_in_use('000000') === false, 'pin_in_use allows unused PIN');
 
+// The loader and the Android session helper are CodeIgniter's job; stand-ins record the call.
+$km->load = new class {
+    public function library($name)
+    {
+    }
+};
+$km->android_sessions = new class {
+    public $revoked = [];
+    public function revoke($id)
+    {
+        $this->revoked[] = $id;
+        return 1;
+    }
+};
+
 $km->reset_pin(11, hash('sha256', '778899'), password_hash('778899', PASSWORD_BCRYPT), '778899');
 p3_check($legacyRow->pin_hmac === $km->pin_hmac('778899')
     && $legacyRow->mpin === '778899'
     && $legacyRow->token === null,
     'reset_pin updates pin_hmac, keeps mpin per D8, and clears stored token');
+p3_check($km->android_sessions->revoked === [11],
+    'reset_pin also ends that employee\'s Android sessions');
 
 // ---------------------------------------------------------------------------
 // 5. GoogleAuthenticator & Admin Login / Mfa hardening

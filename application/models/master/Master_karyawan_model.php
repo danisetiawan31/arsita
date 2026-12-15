@@ -164,13 +164,32 @@ class Master_karyawan_model extends CI_Model
     public function update($id, $data)
     {
         $this->db_siap->where('karyawanid', $id);
-        return $this->db_siap->update('karyawan', $data);
+        $ok = $this->db_siap->update('karyawan', $data);
+
+        // A new PIN or a deactivation also ends the employee's Android sessions.
+        if ($ok && (!empty($data['pin']) || (array_key_exists('st_aktif', $data) && (int) $data['st_aktif'] === 0))) {
+            $this->revoke_android_sessions($id);
+        }
+
+        return $ok;
     }
 
     public function soft_delete($id)
     {
         $this->db_siap->where('karyawanid', $id);
-        return $this->db_siap->update('karyawan', ['st_aktif' => 0]);
+        $ok = $this->db_siap->update('karyawan', ['st_aktif' => 0]);
+
+        if ($ok) {
+            $this->revoke_android_sessions($id);
+        }
+
+        return $ok;
+    }
+
+    private function revoke_android_sessions($id)
+    {
+        $this->load->library('Android_sessions');
+        $this->android_sessions->revoke($id);
     }
 
     public function get_by_id($id)

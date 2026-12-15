@@ -245,9 +245,17 @@ class Karyawan_model extends CI_Model
             $update['mpin'] = $plainPin;
         }
 
-        return $this->db_siap
+        $ok = $this->db_siap
             ->where('karyawanid', (int) $userId)
             ->update('karyawan', $update);
+
+        if ($ok) {
+            // The old PIN must stop working in the Android app too.
+            $this->load->library('Android_sessions');
+            $this->android_sessions->revoke($userId);
+        }
+
+        return $ok;
     }
 
     public function search_karyawan($keyword)
