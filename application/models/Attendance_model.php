@@ -46,13 +46,36 @@ class Attendance_model extends CI_Model
         return $this->qr_query($sql, $args, $db)->row();
     }
 
-    private function qr_transaction(callable $work)
+    /**
+     * The claim reads other employees' claims of the same QR while they are being committed. MariaDB 11.6.2+
+     * (innodb_snapshot_isolation) fails such a transaction under REPEATABLE READ, so the next transaction
+     * runs under READ COMMITTED.
+     */
+    private function qr_read_committed()
+    {
+        // With a statement-based binary log, InnoDB refuses every write under READ COMMITTED (error 1665).
+        // Such a server keeps the default level and can still lose simultaneous scans: use MIXED or ROW.
+        $log = $this->qr_row('SELECT @@global.log_bin AS log_bin, @@session.binlog_format AS format');
+        if ($log && (int) $log->log_bin === 1 && strtoupper((string) $log->format) === 'STATEMENT') {
+            return;
+        }
+        $this->qr_query('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
+    }
+
+    private function qr_transaction(callable $work, $readCommitted = false)
     {
         $debug = $this->db->db_debug;
         $staffDebug = $this->db_siap->db_debug;
         $this->db->db_debug = $this->db_siap->db_debug = false;
         try {
             for ($attempt = 0; $attempt < 3; $attempt++) {
+                if ($readCommitted) {
+                    try {
+                        $this->qr_read_committed();
+                    } catch (Throwable $e) {
+                        break;
+                    }
+                }
                 if (!$this->db->trans_begin()) {
                     break;
                 }
@@ -60,7 +83,8 @@ class Attendance_model extends CI_Model
                     $result = $work();
                 } catch (Throwable $e) {
                     $rolledBack = $this->db->trans_rollback();
-                    if ($rolledBack && (int) $e->getCode() === 1213 && $attempt < 2) {
+                    // 1213: deadlock. 1020: a row changed under the transaction's snapshot.
+                    if ($rolledBack && in_array((int) $e->getCode(), [1213, 1020], true) && $attempt < 2) {
                         continue;
                     }
                     break;
@@ -265,7 +289,7 @@ class Attendance_model extends CI_Model
                 SELECT ?,?,used_at,?,'auto',?,?,id FROM q_nonces WHERE id=?",
                 [$id, $qr['event_id'], $status, json_encode($meta), $reason, $claim]);
             return $this->qr_success($status, $closed) + ['commit' => true];
-        });
+        }, true);
     }
 
     private function qr_success($status, $closed)
