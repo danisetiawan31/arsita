@@ -6,6 +6,7 @@
  * Fail-closed when required attempt tables are missing. For PIN logins, attempts
  * are inserted before password verification so concurrent requests are counted,
  * and only that specific attempt row is removed on full authentication success.
+ * The payslip PIN has its own counter, shared with the Android API.
  */
 class Auth_throttle
 {
@@ -17,6 +18,7 @@ class Auth_throttle
     const PIN_GLOBAL_ALARM = 100;
     const PIN_GLOBAL_MAX_DELAY_SECONDS = 5;
     const PIN_RESET_MAX_PER_USER_DAILY = 3;
+    const SLIP_PIN_MAX_PER_USER = 5; // per WINDOW_SECONDS; the Android API's PIN_MAX_PER_ACCOUNT
     const ADMIN_MAX_PER_IDENTIFIER = 5;
     const ADMIN_MAX_PER_IP = 15;
 
@@ -118,6 +120,67 @@ class Auth_throttle
             'count'       => $count,
             'retry_after' => $allowed ? 0 : self::DAY_SECONDS,
         ];
+    }
+
+    /**
+     * Reserves one payslip PIN attempt before the PIN is checked, so parallel requests cannot pass the limit.
+     *
+     * The row in `android_pin_attempts` is the one the Android API uses (bucket = SHA-256 of "slip:<id>"),
+     * so both apps count against one quota. Only the database clock is used. A refused attempt is rolled
+     * back and does not extend the window.
+     *
+     * @return array ['available' => bool, 'allowed' => bool, 'bucket' => string, 'started_at' => string]
+     */
+    public function begin_slip_attempt($db, $karyawanId)
+    {
+        $result = ['available' => false, 'allowed' => false, 'bucket' => '', 'started_at' => ''];
+        if (!$this->has_table($db, 'android_pin_attempts')) {
+            return $result;
+        }
+
+        $bucket = hash('sha256', 'slip:' . (int) $karyawanId);
+        $expired = 'started_at <= NOW() - INTERVAL ' . (int) self::WINDOW_SECONDS . ' SECOND';
+
+        $db->trans_begin();
+        // attempts is assigned first: both conditions must see the old started_at.
+        $written = $db->query(
+            'INSERT INTO android_pin_attempts (bucket, started_at, attempts) VALUES (UNHEX(?), NOW(), 1)'
+            . ' ON DUPLICATE KEY UPDATE attempts = IF(' . $expired . ', 1, attempts + 1),'
+            . ' started_at = IF(' . $expired . ', NOW(), started_at)',
+            [$bucket]
+        );
+        $read = $written
+            ? $db->query('SELECT attempts, started_at FROM android_pin_attempts WHERE bucket = UNHEX(?)', [$bucket])
+            : false;
+        $row = $read ? $read->row() : null;
+        if (!$row) {
+            $db->trans_rollback();
+            return $result;
+        }
+        if ((int) $row->attempts > self::SLIP_PIN_MAX_PER_USER) {
+            $db->trans_rollback();
+            $result['available'] = true;
+            return $result;
+        }
+        if ($db->trans_commit() === false) {
+            return $result;
+        }
+
+        return ['available' => true, 'allowed' => true, 'bucket' => $bucket, 'started_at' => (string) $row->started_at];
+    }
+
+    /**
+     * Gives back the reservation after the PIN proved correct; earlier failures stay counted.
+     */
+    public function release_slip_attempt($db, array $attempt)
+    {
+        if (empty($attempt['allowed'])) {
+            return;
+        }
+        $db->query(
+            'UPDATE android_pin_attempts SET attempts = GREATEST(0, attempts - 1) WHERE bucket = UNHEX(?) AND started_at = ?',
+            [$attempt['bucket'], $attempt['started_at']]
+        );
     }
 
     public function check_admin_allowed($db, $ip, $identifier, $stepType = 'password', $now = null)

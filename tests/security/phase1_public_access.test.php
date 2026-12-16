@@ -440,6 +440,17 @@ sec_check(!Slip_signature::verify('blu', '19850101', '2026-08', $now + 60, $sigP
 // ---------------------------------------------------------------------------
 // 2. S01: Payroll::slip_ticket endpoint
 // ---------------------------------------------------------------------------
+class FakeSlipThrottle
+{
+    public function begin_slip_attempt($db, $karyawanId)
+    {
+        return ['available' => true, 'allowed' => true];
+    }
+    public function release_slip_attempt($db, array $attempt)
+    {
+    }
+}
+
 function make_payroll($headers, $body, $dbDefault, $dbSiap, $tokens = [], $method = 'POST')
 {
     $ctrl = new Payroll();
@@ -453,6 +464,7 @@ function make_payroll($headers, $body, $dbDefault, $dbSiap, $tokens = [], $metho
     $ctrl->jwt_lib->tokens = $tokens;
     $ctrl->employee_auth = new Employee_auth();
     $ctrl->slip_signature = new Slip_signature();
+    $ctrl->auth_throttle = new FakeSlipThrottle(); // the real limit is tested in slip_pin.test.php
     return $ctrl;
 }
 
@@ -462,7 +474,8 @@ $dbDef->tables['user_devices'] = [
 ];
 $dbSiap = new SecDB();
 $dbSiap->tables['karyawan'] = [
-    ['karyawanid' => 42, 'nip' => '1999123456', 'status_pegawai' => 'BLU', 'jenispegawai' => 'BLU', 'st_aktif' => 1, 'slip_verified' => 1, 'token' => 'tok-ok'],
+    ['karyawanid' => 42, 'nip' => '1999123456', 'status_pegawai' => 'BLU', 'jenispegawai' => 'BLU', 'st_aktif' => 1, 'slip_verified' => 1, 'token' => 'tok-ok',
+        'pin' => password_hash('123456', PASSWORD_BCRYPT, ['cost' => 4])],
     ['karyawanid' => 43, 'nip' => '1999000000', 'status_pegawai' => 'PNS', 'jenispegawai' => 'PNS', 'st_aktif' => 0, 'slip_verified' => 1, 'token' => 'tok-inactive'],
 ];
 
@@ -497,7 +510,7 @@ sec_check($p3->output->status === 403, 'S01: slip_ticket rejects inactive employ
 // Valid employee: client tries to pass another nip in JSON; server ignores it and uses karyawan.nip
 $p4 = make_payroll(
     ['Authorization' => 'Bearer tok-ok'],
-    json_encode(['periode' => '2026-08', 'nip' => 'ATTACKER_TARGET_NIP']),
+    json_encode(['periode' => '2026-08', 'pin' => '123456', 'nip' => 'ATTACKER_TARGET_NIP']),
     $dbDef,
     $dbSiap,
     ['tok-ok' => ['karyawan_id' => 42, 'device_id' => 'dev-42', 'exp' => time() + 3600]]

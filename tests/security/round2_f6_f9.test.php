@@ -374,9 +374,15 @@ class R2F8SiapDb
 }
 
 $payDbSiap = new R2F8SiapDb();
+$payDbSiap->row['pin'] = password_hash('123456', PASSWORD_BCRYPT, ['cost' => 4]);
 $payroll = (new ReflectionClass('Payroll'))->newInstanceWithoutConstructor();
 $payroll->input = new R2F6Input();
-$payroll->input->raw_input_stream = json_encode(['periode' => '2026-12']);
+$payroll->input->raw_input_stream = json_encode(['periode' => '2026-12', 'pin' => '123456']);
+$payroll->auth_throttle = new class { // the PIN limit itself is tested in slip_pin.test.php
+    public function begin_slip_attempt($db, $id) { return ['available' => true, 'allowed' => true]; }
+    public function release_slip_attempt($db, array $attempt) {}
+};
+$payroll->db = null;
 $payroll->output = new R2F8Output();
 $payroll->load = new class($payDbSiap) {
     private $s;
