@@ -239,6 +239,7 @@ check($used() === 0, 'a correct PIN does not use up the quota');
 // Wrong PIN: 403 (the web app logs out on 401), counted, no ticket.
 list($status, $json) = ticket(['pin' => '000000']);
 check($status === 403 && !isset($json['url']), 'wrong PIN is 403 without a ticket');
+check(($json['code'] ?? '') === 'PIN_INVALID', 'a wrong PIN is marked, so the page keeps the PIN form open');
 check($used() === 1, 'a wrong PIN stays counted under the shared bucket');
 
 ticket(['pin' => '123456']);
@@ -270,6 +271,7 @@ list($status, $json) = ticket(['pin' => '000000']);
 check($status === 403 && strpos($json['message'], 'PIN') === 0, 'wrong PIN says nothing about verification');
 list($status, $json) = ticket(['pin' => '123456']);
 check($status === 403 && strpos($json['message'], 'verifikasi') !== false, 'right PIN, unverified: the verification message');
+check(!isset($json['code']), 'that refusal is not marked as a PIN error');
 $siap->employee = $employee;
 
 // Fail closed.
@@ -296,7 +298,8 @@ check(substr_count($insert, 'INTERVAL 900 SECOND') === 2 && strpos($insert, 'NOW
 
 // The page sends the PIN and never stores it.
 $html = file_get_contents(dirname(__DIR__, 2) . '/client_web/scan.html');
-check(strpos($html, 'id="slipPin"') !== false, 'scan.html has a PIN field');
+$pinStep = strpos($html, 'id="slipPinStep"');
+check($pinStep !== false && strpos($html, 'id="slipPin"') > $pinStep, 'the PIN field is on its own step, not in the period menu');
 check(strpos($html, 'JSON.stringify({ periode: periode, pin: arsitaSlipPin })') !== false, 'scan.html sends the PIN');
 check(preg_match('/(localStorage|sessionStorage)\.setItem\([^)]*SlipPin/i', $html) === 0, 'the PIN is not stored');
 

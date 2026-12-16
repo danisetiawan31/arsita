@@ -8549,7 +8549,7 @@
     <!-- Popup Pengajuan Cuti / Izin / Sakit -->
 
     <div class="popup-overlay" id="popupSlipgaji" style="display: none;">
-        <div class="popup-content slip-gaji-simple">
+        <div class="popup-content slip-gaji-simple" id="slipMenuStep">
 
             <h3 class="slip-simple-title">
                 <span class="slip-simple-title-icon" aria-hidden="true">
@@ -8600,16 +8600,6 @@
                     </div>
                 </div>
 
-                <div class="slip-simple-group">
-                    <label for="slipPin">
-                        <i class="fa-solid fa-lock" aria-hidden="true"></i>
-                        PIN
-                    </label>
-
-                    <input type="password" id="slipPin" inputmode="numeric" autocomplete="off" maxlength="72"
-                        placeholder="Masukkan PIN Anda">
-                </div>
-
             </div>
 
             <button class="btn-arsita-primary slip-simple-download" id="submitSlipgaji">
@@ -8619,6 +8609,42 @@
 
             <button class="btn-arsita-secondary slip-simple-close" id="closeSlipgaji">
                 Tutup
+            </button>
+
+        </div>
+
+        <!-- PIN, diminta setelah periode dipilih -->
+        <div class="popup-content slip-gaji-simple" id="slipPinStep" style="display: none;">
+
+            <h3 class="slip-simple-title">
+                <span class="slip-simple-title-icon" aria-hidden="true">
+                    <i class="fa-solid fa-lock"></i>
+                </span>
+                <span>Masukkan PIN</span>
+            </h3>
+            <div class="slip-simple-subtitle" id="slipPinInfo">
+                Masukkan PIN untuk melihat slip gaji
+            </div>
+
+            <div class="slip-simple-form">
+                <div class="slip-simple-group">
+                    <label for="slipPin">
+                        <i class="fa-solid fa-lock" aria-hidden="true"></i>
+                        PIN
+                    </label>
+
+                    <input type="password" id="slipPin" inputmode="numeric" autocomplete="off" maxlength="72"
+                        placeholder="Masukkan PIN Anda">
+                </div>
+            </div>
+
+            <button class="btn-arsita-primary slip-simple-download" id="submitSlipPin">
+                <i class="fa-solid fa-eye" aria-hidden="true"></i>
+                <span>Lanjutkan</span>
+            </button>
+
+            <button class="btn-arsita-secondary slip-simple-close" id="cancelSlipPin">
+                Kembali
             </button>
 
         </div>
@@ -11653,6 +11679,7 @@
             const popup = document.getElementById("popupSlipgaji");
             if (popup) popup.style.display = "flex";
             arsitaForgetSlipPin();
+            arsitaShowSlipStep("menu");
 
             // 3. Set nilai NIP ke input #nipkar
             const inputNip = document.getElementById("nipkar");
@@ -11721,9 +11748,24 @@
 
 
         // Tutup Popup
+        function arsitaShowSlipStep(step) {
+            document.getElementById("slipMenuStep").style.display = step === "menu" ? "" : "none";
+            document.getElementById("slipPinStep").style.display = step === "pin" ? "" : "none";
+        }
+
         document.getElementById("closeSlipgaji").onclick = () => {
             document.getElementById("popupSlipgaji").style.display = "none";
             arsitaForgetSlipPin();
+        };
+
+        // Mengetuk di luar popup juga menutupnya.
+        document.getElementById("popupSlipgaji").addEventListener("click", (e) => {
+            if (e.target === e.currentTarget) arsitaForgetSlipPin();
+        });
+
+        document.getElementById("cancelSlipPin").onclick = () => {
+            arsitaForgetSlipPin();
+            arsitaShowSlipStep("menu");
         };
 
         // Proses Download
@@ -11736,9 +11778,12 @@
         // PIN for the slip being shown. The server asks for it on every ticket, and the preview's
         // download button needs a second one. Memory only; dropped when the preview closes.
         let arsitaSlipPin = "";
+        // Changes whenever the PIN is dropped, so a late answer cannot open a slip after "Kembali".
+        let arsitaSlipSession = 0;
 
         function arsitaForgetSlipPin() {
             arsitaSlipPin = "";
+            arsitaSlipSession++;
             const input = document.getElementById("slipPin");
             if (input) input.value = "";
         }
@@ -12574,7 +12619,9 @@
                 data = null;
             }
             if (!res.ok || !data || !data.status || !data.url) {
-                throw new Error((data && data.message) ? data.message : "Gagal mengambil tiket slip gaji.");
+                const error = new Error((data && data.message) ? data.message : "Gagal mengambil tiket slip gaji.");
+                error.code = data && data.code;
+                throw error;
             }
             return data.url;
         }
@@ -12644,8 +12691,23 @@
                 return;
             }
 
-            const pinInput = document.getElementById("slipPin");
-            const pin = pinInput.value.trim();
+            const periode = tahun + "-" + bulan;
+            arsitaSlipPreviewPeriode = periode;
+
+            arsitaForgetSlipPin();
+            document.getElementById("slipPinInfo").textContent =
+                "Masukkan PIN untuk melihat slip gaji " + arsitaNamaPeriodeSlip(periode);
+            arsitaShowSlipStep("pin");
+            document.getElementById("slipPin").focus();
+        };
+
+        document.getElementById("submitSlipPin").onclick = async function () {
+            const input = document.getElementById("slipPin");
+            const submit = document.getElementById("submitSlipPin");
+            // A disabled button means a request is running; each one carries a PIN attempt.
+            if (submit.disabled) return;
+
+            const pin = input.value.trim();
             if (!pin) {
                 Swal.fire({
                     icon: "warning",
@@ -12654,20 +12716,23 @@
                 });
                 return;
             }
-            arsitaForgetSlipPin();
+
+            const periode = arsitaSlipPreviewPeriode;
+            const session = arsitaSlipSession;
             arsitaSlipPin = pin;
-
-            const periode = tahun + "-" + bulan;
-            arsitaSlipPreviewPeriode = periode;
-
-            // Each request counts as a PIN attempt, so a double tap must not send two.
-            const submit = e.currentTarget;
             submit.disabled = true;
             try {
                 const urlDownload = await arsitaRequestSlipTicket(periode);
+                if (session !== arsitaSlipSession) return; // dibatalkan selagi menunggu
+                input.value = "";
+                arsitaShowSlipStep("menu");
                 arsitaOpenSlipPreview(urlDownload, periode);
             } catch (err) {
-                arsitaForgetSlipPin();
+                if (session !== arsitaSlipSession) return;
+                arsitaSlipPin = "";
+                input.value = "";
+                // Wrong PIN: stay and retype. Anything else cannot be fixed here.
+                if (!err || err.code !== "PIN_INVALID") arsitaShowSlipStep("menu");
                 Swal.fire({
                     icon: "error",
                     title: "Slip Gaji Tidak Dapat Dibuka",
@@ -12677,6 +12742,13 @@
                 submit.disabled = false;
             }
         };
+
+        document.getElementById("slipPin").addEventListener("keydown", (e) => {
+            if (e.key === "Enter") {
+                e.preventDefault();
+                document.getElementById("submitSlipPin").click();
+            }
+        });
 
 
 
