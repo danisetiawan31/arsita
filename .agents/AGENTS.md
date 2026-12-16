@@ -65,7 +65,7 @@ Known failures:
 
 **iPhone/iPad only (optional):** when `force_android_app` is true in `qr_config.php` (default false), `client_web/js/platform-gate.js` blocks the employee web app on Android (they get the native app) and desktop, by User-Agent. It must be the first script in `<head>`; `index.html`, `scan.html` and `scan_simrs.html` load it, so a new page needs it too. It is guidance, not security: the API stays open for the Android app.
 
-**Android sessions.** The Android API keeps its own sessions in `android_sessions` (attendance database). A web action that ends a login (employee PIN change, admin PIN edit, deactivation, device reset) calls `Android_sessions::revoke`, which does nothing where that table does not exist. A new code path with that effect must call it too.
+**Android sessions.** The Android API keeps its own sessions in `android_sessions` (attendance database). A web action that ends a login (employee PIN change, admin PIN edit, deactivation, device reset) calls `Android_sessions::revoke`, which does nothing where that table does not exist. A new code path with that effect must call it too. The Android tables are created by the web migrations (`008`, `009`), not by the API, so a new schema need of the API arrives here as a request.
 
 **Auth is spread out.** There is no base controller, so each controller guards itself. The `SingleDevice` hook enforces one active session per backend user and limits the `approver_simrs` role to a route allowlist; it lets anonymous requests through. A new route for that role must be added to the allowlist.
 

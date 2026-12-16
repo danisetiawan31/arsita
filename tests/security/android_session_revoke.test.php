@@ -67,7 +67,7 @@ check(strpos($db->queries[0][0], 'revoked_at IS NULL') !== false, 'touches only 
 check($db->queries[0][1] === [136], 'bound to the employee id as an integer');
 check(strpos($db->queries[0][0], '136') === false, 'the id is a bind, not part of the SQL');
 
-// 2. The table does not exist (production, local Docker): nothing runs.
+// 2. The table does not exist (database not yet migrated): nothing runs.
 $db = new FakeDb(['user_devices']);
 check((new Android_sessions(['db' => $db]))->revoke(5) === 0 && $db->queries === [], 'no table, no query');
 
