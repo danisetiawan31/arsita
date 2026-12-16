@@ -39,10 +39,10 @@ foreach (array("ALTER TABLE t ADD COLUMN IF NOT EXISTS a DECIMAL(10,2) NOT NULL 
 $a = new FakeDb(); $s = new FakeDb();
 $real = new Sql_migrator(array('dbs' => array('default' => $a, 'siap' => $s)));
 $log = array(); $say = function ($l) use (&$log) { $log[] = $l; };
-check(array_column($real->status('before_switch'), 'state') === array('pending', 'pending', 'pending', 'pending', 'pending', 'pending', 'pending'), 'seven pending at first');
+check(array_column($real->status('before_switch'), 'state') === array_fill(0, 9, 'pending'), 'nine pending at first');
 check($a->hasTable === false && $a->ran === array(), 'status changes nothing');
 check($real->run('before_switch', $say) === true, 'shipped before_switch files run: ' . implode(' / ', $log));
-check(count($a->ran) >= 7 && count($s->ran) === 2 && count($a->done) === 7, 'each database got its own statements');
+check(count($a->ran) >= 7 && count($s->ran) === 2 && count($a->done) === 9, 'each database got its own statements');
 check(isset($a->timeouts) && isset($s->timeouts), 'statements run with a short lock wait, so a busy table is not queued behind');
 $before = count($a->ran) + count($s->ran);
 check($real->run('before_switch', $say) === true && count($a->ran) + count($s->ran) === $before, 'second run does nothing');

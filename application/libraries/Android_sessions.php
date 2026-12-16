@@ -7,7 +7,7 @@
  * `android_sessions` of the attendance database. A PIN change, a deactivation or a device
  * reset made here must end them too, or an old session keeps working until it expires.
  *
- * Safe where the table does not exist (production, local Docker): it does nothing.
+ * Safe where the table does not exist (a database not yet migrated, see 008_android_api.sql): it does nothing.
  * It never throws, because the admin or employee action that called it must not fail
  * because of it; a failure is written to the log.
  */
