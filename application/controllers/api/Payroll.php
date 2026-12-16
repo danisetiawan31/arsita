@@ -5,6 +5,7 @@ class Payroll extends CI_Controller {
 
     /**
      * Issues a short-lived signed download URL for the authenticated employee's salary slip.
+     * The employee's PIN is asked again for every URL.
      */
     public function slip_ticket()
     {
@@ -18,6 +19,7 @@ class Payroll extends CI_Controller {
         $this->load->library('Jwt_lib');
         $this->load->library('Employee_auth');
         $this->load->library('Slip_signature');
+        $this->load->library('Auth_throttle');
         $this->load->database();
         $this->load->helper('url');
         $dbSiap = $this->load->database('siap', TRUE);
@@ -34,6 +36,10 @@ class Payroll extends CI_Controller {
         $periode = isset($input['periode']) ? trim((string) $input['periode']) : trim((string) $this->input->post('periode', true));
         if (!preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $periode)) {
             return $this->ticket_error('Format periode tidak valid (YYYY-MM).', 400);
+        }
+
+        if (!$this->confirm_pin($employee, isset($input['pin']) ? $input['pin'] : $this->input->post('pin'))) {
+            return;
         }
 
         $nip = trim((string) ($employee['nip'] ?? ''));
@@ -107,7 +113,7 @@ class Payroll extends CI_Controller {
         }
 
         $empRow = $dbSiap
-            ->select('karyawanid, nip, status_pegawai, jenispegawai, st_aktif, slip_verified')
+            ->select('karyawanid, nip, status_pegawai, jenispegawai, st_aktif, slip_verified, pin')
             ->get_where('karyawan', ['karyawanid' => (int) $auth['user']['karyawan_id']], 1);
         $employee = $empRow ? $empRow->row_array() : null;
         if (!$employee || (string) $employee['st_aktif'] !== '1') {
@@ -116,6 +122,41 @@ class Payroll extends CI_Controller {
         }
 
         return $employee;
+    }
+
+    /**
+     * Checks the PIN against the stored bcrypt hash, within the attempt limit.
+     * A wrong PIN is 403, not 401: the employee web app logs out on 401.
+     */
+    private function confirm_pin(array $employee, $pin)
+    {
+        $pin = is_string($pin) || is_int($pin) ? (string) $pin : '';
+        if ($pin === '' || strlen($pin) > 72) {
+            $this->ticket_error('Masukkan PIN Anda untuk membuka slip gaji.', 400);
+            return false;
+        }
+
+        $karyawanId = (int) $employee['karyawanid'];
+        $attempt = $this->auth_throttle->begin_slip_attempt($this->db, $karyawanId);
+        if (empty($attempt['available'])) {
+            log_message('error', 'Slip PIN check unavailable: android_pin_attempts');
+            $this->ticket_error('Layanan slip gaji belum siap.', 503);
+            return false;
+        }
+        if (empty($attempt['allowed'])) {
+            log_message('error', 'Slip PIN throttled for karyawan_id=' . $karyawanId);
+            $this->ticket_error('Terlalu banyak percobaan PIN. Silakan coba lagi dalam 15 menit.', 429);
+            return false;
+        }
+
+        $hash = (string) ($employee['pin'] ?? '');
+        if ($hash === '' || !password_verify($pin, $hash)) {
+            $this->ticket_error('PIN salah. Jika lupa PIN, hubungi SDM.', 403);
+            return false;
+        }
+
+        $this->auth_throttle->release_slip_attempt($this->db, $attempt);
+        return true;
     }
 
     private function ticket_error($message, $status = 400)

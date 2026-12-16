@@ -5290,6 +5290,33 @@
             -webkit-text-fill-color: #4b2a16;
         }
 
+        #popupSlipgaji #slipPin {
+            width: 100% !important;
+            height: 42px;
+            margin: 0 !important;
+            padding: 0 12px !important;
+
+            border-radius: 12px !important;
+            border: 1px solid #e7d3c2 !important;
+            outline: none;
+
+            background: #fff !important;
+            color: #4b2a16 !important;
+
+            font-family: Inter, Arial, sans-serif;
+            /* 16px keeps iOS Safari from zooming in on focus. */
+            font-size: 16px !important;
+            font-weight: 800;
+
+            box-sizing: border-box;
+            box-shadow: none !important;
+        }
+
+        #popupSlipgaji #slipPin:focus {
+            border-color: #a16207 !important;
+            box-shadow: 0 0 0 3px rgba(161, 98, 7, .08) !important;
+        }
+
         .slip-simple-period {
             display: grid;
             grid-template-columns: 1fr 1fr;
@@ -8573,6 +8600,16 @@
                     </div>
                 </div>
 
+                <div class="slip-simple-group">
+                    <label for="slipPin">
+                        <i class="fa-solid fa-lock" aria-hidden="true"></i>
+                        PIN
+                    </label>
+
+                    <input type="password" id="slipPin" inputmode="numeric" autocomplete="off" maxlength="72"
+                        placeholder="Masukkan PIN Anda">
+                </div>
+
             </div>
 
             <button class="btn-arsita-primary slip-simple-download" id="submitSlipgaji">
@@ -11615,6 +11652,7 @@
             // 2. Tampilkan Modal
             const popup = document.getElementById("popupSlipgaji");
             if (popup) popup.style.display = "flex";
+            arsitaForgetSlipPin();
 
             // 3. Set nilai NIP ke input #nipkar
             const inputNip = document.getElementById("nipkar");
@@ -11685,6 +11723,7 @@
         // Tutup Popup
         document.getElementById("closeSlipgaji").onclick = () => {
             document.getElementById("popupSlipgaji").style.display = "none";
+            arsitaForgetSlipPin();
         };
 
         // Proses Download
@@ -11693,6 +11732,16 @@
         // ==================== PREVIEW SLIP GAJI LANGSUNG ====================
         let arsitaSlipPreviewUrl = "";
         let arsitaSlipPreviewBlob = null;
+
+        // PIN for the slip being shown. The server asks for it on every ticket, and the preview's
+        // download button needs a second one. Memory only; dropped when the preview closes.
+        let arsitaSlipPin = "";
+
+        function arsitaForgetSlipPin() {
+            arsitaSlipPin = "";
+            const input = document.getElementById("slipPin");
+            if (input) input.value = "";
+        }
         let arsitaSlipPreviewBlobUrl = "";
 
         let arsitaSlipZoom = 1;
@@ -11956,6 +12005,7 @@
             if (fallback) fallback.style.display = "none";
 
             arsitaResetSlipPreview();
+            arsitaForgetSlipPin();
         }
 
         function arsitaBytesStartWith(bytes, signature) {
@@ -12511,7 +12561,7 @@
                     "Content-Type": "application/json",
                     "Authorization": "Bearer " + token
                 },
-                body: JSON.stringify({ periode: periode })
+                body: JSON.stringify({ periode: periode, pin: arsitaSlipPin })
             });
             if (res.status === 401) {
                 if (typeof logout === "function") logout();
@@ -12594,18 +12644,37 @@
                 return;
             }
 
+            const pinInput = document.getElementById("slipPin");
+            const pin = pinInput.value.trim();
+            if (!pin) {
+                Swal.fire({
+                    icon: "warning",
+                    title: "Masukkan PIN",
+                    text: "PIN diperlukan untuk membuka slip gaji."
+                });
+                return;
+            }
+            arsitaForgetSlipPin();
+            arsitaSlipPin = pin;
+
             const periode = tahun + "-" + bulan;
             arsitaSlipPreviewPeriode = periode;
 
+            // Each request counts as a PIN attempt, so a double tap must not send two.
+            const submit = e.currentTarget;
+            submit.disabled = true;
             try {
                 const urlDownload = await arsitaRequestSlipTicket(periode);
                 arsitaOpenSlipPreview(urlDownload, periode);
             } catch (err) {
+                arsitaForgetSlipPin();
                 Swal.fire({
                     icon: "error",
-                    title: "Slip Gaji Tidak Tersedia",
+                    title: "Slip Gaji Tidak Dapat Dibuka",
                     text: err && err.message ? err.message : "Gagal memproses slip gaji."
                 });
+            } finally {
+                submit.disabled = false;
             }
         };
 
