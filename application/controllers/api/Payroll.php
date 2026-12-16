@@ -151,7 +151,8 @@ class Payroll extends CI_Controller {
 
         $hash = (string) ($employee['pin'] ?? '');
         if ($hash === '' || !password_verify($pin, $hash)) {
-            $this->ticket_error('PIN salah. Jika lupa PIN, hubungi SDM.', 403);
+            // The code lets the page keep the PIN form open; other refusals close it.
+            $this->ticket_error('PIN salah. Jika lupa PIN, hubungi SDM.', 403, 'PIN_INVALID');
             return false;
         }
 
@@ -159,14 +160,18 @@ class Payroll extends CI_Controller {
         return true;
     }
 
-    private function ticket_error($message, $status = 400)
+    private function ticket_error($message, $status = 400, $code = null)
     {
+        $body = [
+            'status'  => false,
+            'message' => $message,
+        ];
+        if ($code !== null) {
+            $body['code'] = $code;
+        }
         return $this->output
             ->set_status_header($status)
-            ->set_output(json_encode([
-                'status'  => false,
-                'message' => $message,
-            ]));
+            ->set_output(json_encode($body));
     }
 
     public function download_slip() {
