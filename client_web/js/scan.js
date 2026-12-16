@@ -876,6 +876,8 @@ async function onScanned(data) {
     try {
         res = await apiPost("attendance/scan", {
             token: token,
+            scan_id: Array.from(crypto.getRandomValues(new Uint8Array(16)),
+                byte => byte.toString(16).padStart(2, "0")).join(""),
             lat: loc.lat,
             lng: loc.lng,
             accuracy: loc.accuracy,

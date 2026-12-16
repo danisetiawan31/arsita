@@ -287,7 +287,7 @@ p4_check($raceOk['status'] === true
     && $attDb2->events === ['trans_begin', 'mark_nonce_used', 'insert_attendance', 'trans_commit'],
     'S15: Valid scan claims nonce BEFORE inserting attendance inside one DB transaction');
 
-p4_check(strpos(file_get_contents(FCPATH . 'application/controllers/api/Attendance.php'), 'insert_qr_attendance_with_nonce') !== false,
-    'S15: Attendance::scan uses insert_qr_attendance_with_nonce');
+p4_check(strpos(file_get_contents(FCPATH . 'application/controllers/api/Attendance.php'), 'claim_live_qr(') !== false,
+    'S15: Attendance::scan hands the whole claim to Attendance_model::claim_live_qr');
 
 echo "OK: {$p4_assertions} Phase 4 assertions passed.\n";

@@ -621,6 +621,20 @@ sec_check(is_string($kioskCookie) && Liveqr_kiosk_auth::verify_cookie_value($kio
 sec_check(Liveqr_kiosk_auth::verify_cookie_value($kioskCookie, $qrSecret, $now + 3601) === null, 'S03: expired kiosk cookie fails');
 sec_check(Liveqr_kiosk_auth::verify_cookie_value($kioskCookie . 'x', $qrSecret, $now) === null, 'S03: tampered kiosk cookie fails');
 
+if (!class_exists('Attendance_model')) {
+    // Stands in for the real model: the controller only asks it for the live QR state.
+    class Attendance_model {
+        const LIVE_QR_TTL = 15;
+        public $issued = 0;
+        function qr_schema_ready() { return true; }
+        function live_qr($location) {
+            $this->issued++;
+            return array('http' => 200, 'status' => true, 'qr' => (object) array('ts' => time(), 'nonce' => 'a1b2c3d4e5f6a1b2c3d4e5f6', 'remaining_ms' => 14000));
+        }
+        function live_qr_state($nonce) { return array('http' => 200, 'status' => true, 'used' => false, 'expired' => false); }
+    }
+}
+
 function make_liveqr($sessionData, $cookieVal, $dbDefault, $qrSecret = 'test-only-qr-secret')
 {
     $_COOKIE = [];
@@ -636,6 +650,7 @@ function make_liveqr($sessionData, $cookieVal, $dbDefault, $qrSecret = 'test-onl
     $ctrl->input = new SecInput();
     $ctrl->output = new SecOutput();
     $ctrl->signature_lib = new FakeSignatureLib();
+    $ctrl->Attendance_model = new Attendance_model();
     $ctrl->load = new SecLoader($ctrl, $dbDefault, new SecDB());
     return $ctrl;
 }
@@ -651,16 +666,14 @@ $dbLiveqr->tables['liveqr_kiosks'] = [
 
 // Anonymous token -> 401
 $lqAnon = make_liveqr([], null, $dbLiveqr);
-ob_start();
 $lqAnon->token(1);
-$anonOut = json_decode(ob_get_clean(), true);
+$anonOut = json_decode($lqAnon->output->body, true);
 sec_check($lqAnon->output->status === 401 && $anonOut['status'] === false, 'S03: anonymous Liveqr::token returns 401');
 
 // Anonymous check_nonce -> 401
 $lqAnon2 = make_liveqr([], null, $dbLiveqr);
-ob_start();
 $lqAnon2->check_nonce('abc');
-$anonOut2 = json_decode(ob_get_clean(), true);
+$anonOut2 = json_decode($lqAnon2->output->body, true);
 sec_check($lqAnon2->output->status === 401 && $anonOut2['status'] === false, 'S03: anonymous Liveqr::check_nonce returns 401');
 
 // Anonymous index -> kiosk login view, no DB writes
@@ -672,24 +685,21 @@ sec_check(empty($dbLiveqr->writes), 'S03: Liveqr::index performs no DB writes');
 // Provisioned active kiosk cookie -> token succeeds
 $liveCookie = Liveqr_kiosk_auth::issue_cookie_value(7, $kioskHash, $qrSecret, time() + 3600);
 $lqKiosk = make_liveqr([], $liveCookie, $dbLiveqr, $qrSecret);
-ob_start();
 $lqKiosk->token(1);
-$kioskOut = json_decode(ob_get_clean(), true);
+$kioskOut = json_decode($lqKiosk->output->body, true);
 sec_check($lqKiosk->output->status === 200 && $kioskOut['status'] === true && !empty($kioskOut['nonce']), 'S03: active kiosk screen rotates QR tokens');
 
 // Disabled kiosk cookie -> rejected 401
 $disabledCookie = Liveqr_kiosk_auth::issue_cookie_value(8, Liveqr_kiosk_auth::hash_kiosk_key('DEACTV88', $qrSecret), $qrSecret, time() + 3600);
 $lqDisabled = make_liveqr([], $disabledCookie, $dbLiveqr, $qrSecret);
-ob_start();
 $lqDisabled->token(1);
-$disabledOut = json_decode(ob_get_clean(), true);
+$disabledOut = json_decode($lqDisabled->output->body, true);
 sec_check($lqDisabled->output->status === 401 && $disabledOut['status'] === false, 'S03: deactivated kiosk cookie returns 401');
 
 // Admin session -> token succeeds
 $lqAdmin = make_liveqr(['login' => true, 'admin_login' => true, 'admin_name' => 'Admin'], null, $dbLiveqr, $qrSecret);
-ob_start();
 $lqAdmin->token(1);
-$adminOut = json_decode(ob_get_clean(), true);
+$adminOut = json_decode($lqAdmin->output->body, true);
 sec_check($lqAdmin->output->status === 200 && $adminOut['status'] === true, 'S03: admin_login still rotates QR tokens');
 
 $liveqrSrc = file_get_contents($root . '/application/controllers/admin/Liveqr.php');

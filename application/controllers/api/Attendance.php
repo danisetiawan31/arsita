@@ -2,14 +2,18 @@
 
 class Attendance extends CI_Controller
 {
-    // Must equal Liveqr::QR_TTL_SECONDS in controllers/admin/Liveqr.php (fixed, not a setting).
-    const QR_TTL_SECONDS = 15;
-
     protected $db_siap;
     public function __construct()
     {
         parent::__construct();
-        $this->load->library('Signature_lib');
+        // Same secret as the screen: its own liveqr_qr_secret when the server has one, else qr_secret.
+        $this->load->config('qr_config');
+        $this->load->config('liveqr_qr_config', false, true);
+        $secret = $this->config->item('liveqr_qr_secret');
+        if (!is_string($secret) || $secret === '') {
+            $secret = $this->config->item('qr_secret');
+        }
+        $this->load->library('Signature_lib', ['secret' => $secret]);
         $this->load->library('Jwt_lib');
         $this->load->library('Employee_auth');
         $this->load->model('Attendance_model');
@@ -96,330 +100,59 @@ class Attendance extends CI_Controller
         ];
     }
 
-    //di semua lokasi anjungan qr bisa absen
     public function scan()
     {
-        header('Content-Type: application/json');
-
-        $json = json_decode(file_get_contents('php://input'), true);
-        if (!$json || empty($json['token'])) {
-            echo json_encode(['status' => false, 'message' => 'Missing token']);
-            return;
+        if (!$this->Attendance_model->qr_schema_ready()) {
+            return $this->scan_reply(503, false, 'Skema presensi QR belum diperbarui. Hubungi IT.');
         }
-
-        /* ================= AUTH ================= */
-        $authRes = $this->employee_auth->authenticate($this, $this->db_siap);
-        if (empty($authRes['ok'])) {
-            http_response_code((int) ($authRes['http'] ?? 401));
-            echo json_encode(['status' => false, 'message' => $authRes['message'] ?? 'Invalid auth']);
-            return;
+        $json = json_decode($this->input->raw_input_stream, true);
+        if (!is_array($json) || !is_string($json['token'] ?? null) || $json['token'] === '') {
+            return $this->scan_reply(400, false, 'Missing token');
         }
-        $user_payload = $authRes['user'];
-        $user_id = (int) $user_payload['karyawan_id'];
-
-        /* ===== SATU SCAN PER PEGAWAI ===== */
-        // Dua scan dari pegawai yang sama tidak boleh dinilai bersamaan. Kunci dilepas otomatis
-        // saat koneksi database request ini ditutup.
-        if (!$this->Attendance_model->lock_employee($user_id)) {
-            echo json_encode(['status' => false, 'message' => 'Sistem sedang sibuk. Silakan scan ulang.']);
-            return;
+        $auth = $this->employee_auth->authenticate($this, $this->db_siap);
+        if (empty($auth['ok'])) {
+            return $this->scan_reply((int) ($auth['http'] ?? 401), false, $auth['message'] ?? 'Invalid auth');
         }
-
-        /* ================= BLACKLIST ================= */
-        if ($this->db->get_where('fake_gps_blacklist', [
-            'karyawan_id' => $user_id,
-            'is_active' => 1
-        ])->row()) {
-            echo json_encode(['status' => false, 'message' => 'Akun diblokir (Fake GPS)']);
-            return;
+        $user = $auth['user'];
+        $header = $this->input->get_request_header('X-Device-Id', false);
+        // Browser lama tidak mengirim header; JWT tetap terikat pada perangkat.
+        if ($header !== null && !hash_equals($user['device_id'], $header)) {
+            return $this->scan_reply(401, false, 'Perangkat tidak valid');
         }
-
-
-        /* ================= QR TOKEN ================= */
-        $payload = $this->signature_lib->verify($json['token']);
-        if (!$payload) {
-            echo json_encode(['status' => false, 'message' => 'Invalid token']);
-            return;
+        $qr = $this->signature_lib->verify($json['token']);
+        $location = filter_var($qr['location_id'] ?? null, FILTER_VALIDATE_INT);
+        if (!$location || $location < 1 || ($qr['event_id'] ?? null) !== 'loc_' . $location
+            || !is_int($qr['ts'] ?? null) || !is_int($qr['exp'] ?? null)
+            || !is_string($qr['nonce'] ?? null) || !preg_match('/\A[0-9a-f]{24}\z/i', $qr['nonce'])) {
+            return $this->scan_reply(400, false, 'Invalid token');
         }
-
-        $location_id = (int)($payload['location_id'] ?? 0);
-        if (!$location_id) {
-            echo json_encode(['status' => false, 'message' => 'Payload token tidak valid']);
-            return;
-        }
-
-        $nonce = $payload['nonce'] ?? null;
-        if (!$nonce) {
-            echo json_encode(['status' => false, 'message' => 'Nonce tidak valid']);
-            return;
-        }
-
-        // ambil nonce
-        $row = $this->db->get_where('q_nonces', ['nonce' => $nonce])->row();
-
-        if (!$row) {
-            echo json_encode(['status' => false, 'message' => 'QR tidak dikenal']);
-            return;
-        }
-
-        if ($row->used_at !== null) {
-            echo json_encode(['status' => false, 'message' => 'QR sudah digunakan']);
-            return;
-        }
-
-        if (strtotime($row->expired_at) < time()) {
-            echo json_encode(['status' => false, 'message' => 'QR sudah kadaluarsa. Silahkan scan ulang']);
-            return;
-        }
-
-        /* ================= QR EXPIRED ================= */
-        if (empty($payload['ts']) || (time() - (int)$payload['ts']) >= self::QR_TTL_SECONDS) {
-            echo json_encode(['status' => false, 'message' => 'QR expired']);
-            return;
-        }
-
-        /* ================= GPS ================= */
-        $lat = $json['lat'] ?? null;
-        $lng = $json['lng'] ?? null;
-        $accuracy = $json['accuracy'] ?? 999;
-        $provider = $json['provider'] ?? 'unknown';
-        if ($lat === null || $lng === null) {
-            echo json_encode(['status' => false, 'message' => 'GPS tidak tersedia']);
-            return;
-        }
-
-        /* ================= LOKASI ================= */
-        $loc = $this->db
-            ->where('id', $location_id)
-            ->where('is_active', 1)
-            ->get('attendance_locations')
-            ->row();
-        if (!$loc) {
-            echo json_encode(['status' => false, 'message' => 'Lokasi tidak aktif']);
-            return;
-        }
-
-        /* ================= HITUNG DISTANCE ================= */
-        $distance = haversine_distance($lat, $lng, $loc->lat, $loc->lng);
-        if ($distance > $loc->radius) {
-            echo json_encode(['status' => false, 'message' => 'Di luar area presensi']);
-            return;
-        }
-
-        /* ================= FAKE GPS SCORING ================= */
-        $speed = 0;
-        $last = $this->Attendance_model->last_attendance($user_id);
-        if ($last && !empty($last->meta)) {
-            $meta_last = json_decode($last->meta, true);
-            if (isset($meta_last['lat'], $meta_last['lng'])) {
-                $speed = calc_speed(
-                    $meta_last['lat'],
-                    $meta_last['lng'],
-                    strtotime($last->scanned_at),
-                    $lat,
-                    $lng,
-                    time()
-                );
+        $input = ['token' => $json['token'], 'scan_id' => $json['scan_id'] ?? '',
+            'lat' => $json['lat'] ?? null, 'lng' => $json['lng'] ?? null,
+            'accuracy' => $json['accuracy'] ?? null, 'provider' => $json['provider'] ?? 'unknown',
+            'is_mock' => $json['is_mock'] ?? false];
+        foreach (['lat' => 90, 'lng' => 180, 'accuracy' => 2147483647] as $key => $limit) {
+            if (!is_numeric($input[$key]) || !is_finite((float) $input[$key]) || abs($input[$key]) > $limit) {
+                return $this->scan_reply(400, false, 'GPS tidak tersedia atau tidak valid');
             }
+            $input[$key] = (float) $input[$key];
         }
-
-        $score_result = $this->fake_gps_score([
-            'accuracy' => $accuracy,
-            'provider' => $provider,
-            'speed'    => $speed,
-            'distance' => $distance
-        ]);
-
-        if ($score_result['score'] > 0) {
-            $this->db->insert('fake_gps_logs', [
-                'karyawan_id' => $user_id,
-                'device_id'   => $device_id_token,
-                'score'       => $score_result['score'],
-                'reasons'     => $score_result['reason'],
-                'lat'         => $lat,
-                'lng'         => $lng,
-                'accuracy'    => $accuracy,
-                'provider'    => $provider,
-                'ip_address'  => $this->input->ip_address(),
-                'user_agent'  => $this->input->user_agent(),
-                'created_at'  => date('Y-m-d H:i:s')
-            ]);
+        if ($input['accuracy'] <= 0 || !is_string($input['provider']) || strlen($input['provider']) < 1
+            || strlen($input['provider']) > 20 || !is_string($input['scan_id']) || strlen($input['scan_id']) > 128
+            || (isset($json['scan_id']) && $input['scan_id'] === '') || !is_bool($input['is_mock'])) {
+            return $this->scan_reply(400, false, 'Data scan tidak valid');
         }
+        $qr['location_id'] = $location;
+        $result = $this->Attendance_model->claim_live_qr($user, $qr, $input, function ($gps) {
+            return $this->fake_gps_score($gps)['score'];
+        });
+        $http = $result['http'];
+        unset($result['http']);
+        $this->output->set_status_header($http)->set_output(json_encode($result));
+    }
 
-        if ($score_result['score'] >= 5) {
-            $exists = $this->db
-                ->where('karyawan_id', $user_id)
-                // ->where('is_active', 1)
-                ->get('fake_gps_blacklist')
-                ->row();
-
-            if ($exists) {
-                // update record
-                $this->db->where('id', $exists->id)->update('fake_gps_blacklist', [
-                    'total_score' => $score_result['score'],
-                    'reason' => $score_result['reason'],
-                    'device_id' => $device_id_token,
-                    'lat' => $lat,
-                    'lng' => $lng,
-                    'accuracy' => $accuracy,
-                    'provider' => $provider,
-                    'updated_at' => date('Y-m-d H:i:s')
-                ]);
-            } else {
-                // insert baru
-                $this->db->insert('fake_gps_blacklist', [
-                    'karyawan_id' => $user_id,
-                    'device_id' => $device_id_token,
-                    'total_score' => $score_result['score'],
-                    'reason' => $score_result['reason'],
-                    'lat' => $lat,
-                    'lng' => $lng,
-                    'accuracy' => $accuracy,
-                    'provider' => $provider,
-                    'is_active' => 1,
-                    'created_at' => date('Y-m-d H:i:s')
-                ]);
-            }
-
-
-            echo json_encode(['status' => false, 'message' => 'Lokasi terindikasi tidak valid']);
-            return;
-        }
-
-        $seconds_since_last_scan = $last ? time() - strtotime($last->scanned_at) : null;
-        if ($last && $seconds_since_last_scan < 30) {
-            echo json_encode([
-                'status' => false,
-                'message' => 'Terlalu cepat melakukan scan ulang',
-                'code' => 'SCAN_COOLDOWN',
-                'retry_after_seconds' => (int) ceil(30 - $seconds_since_last_scan)
-            ]);
-            return;
-        }
-
-        /* ================= AUTO CLOSE SHIFT ================= */
-        // menutup shift lama juga memakai QR ini, sama seperti scan biasa
-        $auto_closed = $this->Attendance_model->auto_close_shifts($user_id, $nonce);
-
-        if ($auto_closed === 'used') {
-            echo json_encode(['status' => false, 'message' => 'QR sudah digunakan']);
-            return;
-        }
-        if ($auto_closed === 'failed') {
-            echo json_encode(['status' => false, 'message' => 'Gagal menyimpan presensi. Silakan scan ulang.']);
-            return;
-        }
-        if ($auto_closed) {
-            echo json_encode([
-                'status' => true,
-                'message' => 'Shift sebelumnya otomatis ditutup karena melewati batas waktu'
-            ]);
-            return;
-        }
-
-        /* ================= DETERMINE STATUS ================= */
-        $status_data = $this->Attendance_model->determine_status($user_id);
-
-        $status = $status_data['status'];
-        $last_open_masuk = $status_data['last_masuk'];
-
-        /* ================= VALIDASI JAM KERJA SESUAI SHIFT ================= */
-        if ($status === 'pulang') {
-            $karyawan = $this->db_siap->get_where('karyawan', ['karyawanid' => $user_id])->row();
-            if (!$karyawan) {
-                echo json_encode(['status' => false, 'message' => 'Data karyawan tidak ditemukan']);
-                return;
-            }
-
-            $divisi = $this->db_siap->get_where('divisi', ['divisiid' => $karyawan->divisiid])->row();
-            if (!$divisi) {
-                echo json_encode(['status' => false, 'message' => 'Data divisi tidak ditemukan']);
-                return;
-            }
-
-            // Ambil waktu masuk terakhir sebagai acuan
-            $masuk_ts = strtotime($last_open_masuk->scanned_at);
-            $today_masuk = date('Y-m-d', $masuk_ts);
-            $day_of_week = date('N', $masuk_ts); // 1=Senin .. 7=Minggu
-
-            // Tentukan shift
-            if ($day_of_week == 5 && $divisi->jumat) {
-                $shift_range = $divisi->jumat;
-            } else {
-                $shifts = array_filter([
-                    $divisi->shift1 ?? null,
-                    $divisi->shift2 ?? null,
-                    $divisi->shift3 ?? null
-                ]);
-                $shift_range = null;
-
-                foreach ($shifts as $range) {
-                    if (!is_string($range) || strpos($range, '-') === false) continue;
-                    list($start, $end) = explode('-', $range);
-                    $start_ts = strtotime("$today_masuk $start");
-                    $end_ts   = strtotime("$today_masuk $end");
-                    if ($end_ts <= $start_ts) $end_ts = strtotime("+1 day", $end_ts);
-
-                    if ($masuk_ts >= $start_ts && $masuk_ts <= $end_ts) {
-                        $shift_range = $range;
-                        break;
-                    }
-                }
-
-                if (!$shift_range) $shift_range = $divisi->shift1; // fallback
-            }
-
-            list($shift_start, $shift_end) = explode('-', $shift_range);
-            $shift_start_ts = strtotime("$today_masuk $shift_start");
-            $shift_end_ts   = strtotime("$today_masuk $shift_end");
-            if ($shift_end_ts <= $shift_start_ts) $shift_end_ts = strtotime("+1 day", $shift_end_ts);
-
-            $now = time();
-
-            // Minimal 3 jam kerja
-            $durasi = $now - $masuk_ts;
-            if ($durasi < 10800) {
-                $menit_sisa = ceil((10800 - $durasi) / 60);
-                echo json_encode([
-                    'status' => false,
-                    'message' => "Belum memenuhi minimal 3 jam kerja (sisa ±{$menit_sisa} menit)"
-                ]);
-                return;
-            }
-        }
-
-        /* ================= SIMPAN PRESENSI ================= */
-        $meta = [
-            'lat'      => $lat,
-            'lng'      => $lng,
-            'accuracy' => $accuracy,
-            'provider' => $provider,
-            'distance' => round($distance),
-            'location' => $loc->name,
-            'ip'       => $this->input->ip_address(),
-            'ua'       => $this->input->user_agent()
-        ];
-
-        $saved = $this->Attendance_model->insert_qr_attendance_with_nonce(
-            $user_id,
-            'loc_' . $location_id,
-            $status,
-            $meta,
-            date('Y-m-d H:i:s'),
-            $nonce
-        );
-        if (!$saved['status']) {
-            echo json_encode($saved);
-            return;
-        }
-        /* ================= RESPONSE AKHIR ================= */
-        echo json_encode([
-            'status'  => true,
-            'message' => $status === 'masuk'
-                ? 'Absen masuk berhasil'
-                : 'Absen pulang berhasil'
-        ]);
-        return;
+    private function scan_reply($http, $status, $message)
+    {
+        $this->output->set_status_header($http)->set_output(json_encode(compact('status', 'message')));
     }
 
     public function status_today()
