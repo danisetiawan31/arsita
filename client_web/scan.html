@@ -9120,13 +9120,13 @@
             ) {
                 return `
                     <img
-                        src="/absen_qr/assets/icon/natal.png?v=20260905-1815"
+                        src="../assets/icon/natal.png?v=20260905-1815"
                         alt="Natal"
                         class="arsita-icon-natal"
                         onerror="
                             if (!this.dataset.altTried) {
                                 this.dataset.altTried='1';
-                                this.src='/absen_qr/assets/icon/natal.png?v=20260905-1815';
+                                this.src='../assets/icon/natal.png?v=20260905-1815';
                             } else {
                                 this.onerror=null;
                                 this.outerHTML='🎄';
@@ -9150,13 +9150,13 @@
             ) {
                 return `
                     <img
-                        src="/absen_qr/assets/icon/yesus.png?v=20260905-1801"
+                        src="../assets/icon/yesus.png?v=20260905-1801"
                         alt="Yesus"
                         class="arsita-icon-yesus"
                         onerror="
                             if (!this.dataset.altTried) {
                                 this.dataset.altTried='1';
-                                this.src='/absen_qr/assets/icon/yesus.png?v=20260905-1801';
+                                this.src='../assets/icon/yesus.png?v=20260905-1801';
                             } else {
                                 this.onerror=null;
                                 this.outerHTML='✝️';
@@ -9170,7 +9170,7 @@
             if (arsitaIsPancasilaHoliday(name, date)) {
                 return `
                     <img
-                        src="/absen_qr/assets/icon/pancasila.png?v=20260905-1805"
+                        src="../assets/icon/pancasila.png?v=20260905-1805"
                         alt="Garuda Pancasila"
                         class="arsita-icon-pancasila"
                         onerror="this.onerror=null;this.outerHTML='🦅';"
@@ -10768,7 +10768,6 @@
         //     if (!status) return alert("Status wajib diisi!");
 
         //     const token = localStorage.getItem("jwt");
-        //     const BASE_URL = 'https://rsup-drsitanala.net/absen_qr/index.php/api/';
 
         //     try {
         //         const res = await fetch(BASE_URL + "attendance/manual", {
@@ -12809,9 +12808,7 @@
         //     const form = document.createElement("form");
         //     form.method = "POST";
         //     if (jenispeg == "2") {
-        //         form.action = "https://rsup-drsitanala.net/absen_qr/client_web/api/download-slip-pns/index.php";
         //     } else {
-        //         form.action = "https://rsup-drsitanala.net/absen_qr/client_web/api/download-slip/index.php";
         //     }
         //     form.target = "_blank";
 

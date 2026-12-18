@@ -25,8 +25,21 @@ defined('BASEPATH') OR exit('No direct script access allowed');
 */
 
 date_default_timezone_set('Asia/Jakarta'); // set to your local timezone
-$config['base_url'] = 'https://rsup-drsitanala.net/absen_qr/'; // change if needed
-// $config['base_url'] = 'https://rsup-drsitanala.net/absen_qr_dev/'; // change if needed
+// No server address lives in the code, so the same files run on any server (production, development, a laptop).
+// The address is read from the request: scheme (also behind a tunnel or proxy that sends X-Forwarded-Proto), host and the
+// folder the app is served from. To pin it instead, set the ARSITA_BASE_URL environment variable on that server
+// (for example SetEnv ARSITA_BASE_URL "https://example.test/app/" in Apache, with a trailing slash).
+$arsita_base_url = getenv('ARSITA_BASE_URL');
+if (!is_string($arsita_base_url) || !preg_match('#^https?://[A-Za-z0-9.\-]+(:[0-9]+)?(/[^\s]*)?$#', $arsita_base_url)) {
+	$arsita_https = (!empty($_SERVER['HTTPS']) && strtolower($_SERVER['HTTPS']) !== 'off')
+		|| (isset($_SERVER['HTTP_X_FORWARDED_PROTO']) && strtolower($_SERVER['HTTP_X_FORWARDED_PROTO']) === 'https');
+	$arsita_host = (isset($_SERVER['HTTP_HOST']) && preg_match('/^[A-Za-z0-9.\-]+(:[0-9]+)?$/', $_SERVER['HTTP_HOST']))
+		? $_SERVER['HTTP_HOST'] : 'localhost';
+	$arsita_dir = isset($_SERVER['SCRIPT_NAME']) ? rtrim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'])), '/.') : '';
+	$arsita_base_url = ($arsita_https ? 'https' : 'http') . '://' . $arsita_host . $arsita_dir . '/';
+}
+$config['base_url'] = rtrim($arsita_base_url, '/') . '/';
+unset($arsita_base_url, $arsita_https, $arsita_host, $arsita_dir);
 
 // $config['base_url'] = '';
 
@@ -417,7 +430,8 @@ $config['sess_regenerate_destroy'] = TRUE;
 $config['cookie_prefix']	= '';
 $config['cookie_domain']	= '';
 $config['cookie_path']		= '/';
-$config['cookie_secure']	= TRUE;
+// Secure by default. A server that is reached over plain http (a laptop, a test rig) sets ARSITA_COOKIE_SECURE=0.
+$config['cookie_secure']	= (getenv('ARSITA_COOKIE_SECURE') === '0') ? FALSE : TRUE;
 $config['cookie_httponly'] 	= TRUE;
 
 /*
@@ -425,7 +439,9 @@ $config['cookie_httponly'] 	= TRUE;
 | Allowed Browser CORS Origins for API Endpoints
 |--------------------------------------------------------------------------
 */
-$config['cors_allowed_origins'] = array('https://rsup-drsitanala.net');
+// The page's own origin is always allowed (see Api/Auth). Add other origins per server with CORS_ALLOWED_ORIGINS
+// (comma-separated, for example "https://example.test"). Nothing is hardcoded here.
+$config['cors_allowed_origins'] = array_values(array_filter(array_map('trim', explode(',', (string) getenv('CORS_ALLOWED_ORIGINS')))));
 $config['cookie_samesite'] 	= 'Lax';
 
 /*
