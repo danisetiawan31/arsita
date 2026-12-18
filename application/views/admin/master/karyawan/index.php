@@ -1373,7 +1373,7 @@ if (!function_exists('e_master_karyawan')) {
                                 name="mpin"
                                 id="mpin"
                                 inputmode="numeric"
-                                oninput="this.value=this.value.slice(0,6)">
+                                oninput="this.value=this.value.slice(0,<?= (int) (isset($pin_max_length) ? $pin_max_length : 6) ?>)">
 
                             <small id="mpin_info" class="helper"></small>
                             <small id="mpin_hint" class="helper" style="display:none;">

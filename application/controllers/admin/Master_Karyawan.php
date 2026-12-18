@@ -110,6 +110,10 @@ class Master_Karyawan extends CI_Controller
 
         $data['pagination'] = $this->pagination->create_links();
 
+        $this->load->library('Pin_policy', null, 'pin_rule');
+        $data['pin_min_length'] = $this->pin_rule->min();
+        $data['pin_max_length'] = $this->pin_rule->max();
+
         $this->load->view('admin/master/karyawan/index', $data);
     }
 
@@ -140,6 +144,15 @@ class Master_Karyawan extends CI_Controller
         // =========================
         // VALIDASI MPIN
         // =========================
+        $this->load->library('Pin_policy', null, 'pin_rule');
+        $pinError = $this->pin_rule->validate(isset($data['mpin']) ? (string) $data['mpin'] : '');
+        if ($pinError !== null) {
+            $this->session->set_flashdata('error', 'MPIN tidak valid. ' . $pinError . '.');
+            $this->session->set_flashdata('old', $data);
+            redirect('admin/master_karyawan?open=add');
+            return;
+        }
+
         if ($this->Karyawan_model->cek_mpin($data['mpin']) > 0) {
             $this->session->set_flashdata('error', 'MPIN sudah digunakan!');
             $this->session->set_flashdata('old', $data);
@@ -276,6 +289,15 @@ class Master_Karyawan extends CI_Controller
         // JIKA MPIN DIISI
         // =========================
         if (!empty($data['mpin'])) {
+            $this->load->library('Pin_policy', null, 'pin_rule');
+            $pinError = $this->pin_rule->validate((string) $data['mpin']);
+            if ($pinError !== null) {
+                $this->session->set_flashdata('error', 'MPIN tidak valid. ' . $pinError . '.');
+                $this->session->set_flashdata('old', $data);
+                redirect('admin/master_karyawan?open=edit&id=' . $id);
+                return;
+            }
+
             if ($this->Karyawan_model->cek_mpin($data['mpin'], $id) > 0) {
                 $this->session->set_flashdata('error', 'MPIN sudah digunakan!');
                 $this->session->set_flashdata('old', $data);
