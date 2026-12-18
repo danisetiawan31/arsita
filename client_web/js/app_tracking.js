@@ -1,5 +1,10 @@
 // app.js - helper utama API + device id + auth
-const API_BASE = "https://rsup-drsitanala.net/absen_qr/index.php/api/";
+// Same origin as the page, under whatever folder serves the app (any folder name, or none),
+// so one build works on every server. Never point a dev copy at production by hardcoding a host.
+const API_BASE = (function () {
+  const i = location.pathname.indexOf("/client_web/");
+  return (i >= 0 ? location.pathname.slice(0, i) : "") + "/index.php/api/";
+})();
 
 function saveToken(t) {
     localStorage.setItem("jwt", t);
