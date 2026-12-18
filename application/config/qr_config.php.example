@@ -4,6 +4,8 @@ defined('BASEPATH') OR exit('No direct script access allowed');
 $config['qr_secret'] = 'CHANGE_ME_64_RANDOM_HEX_CHARS';
 $config['jwt_secret'] = 'CHANGE_ME_JWT_64_RANDOM_HEX_CHARS';
 $config['pin_pepper'] = 'CHANGE_ME_PIN_PEPPER_64_RANDOM_HEX_CHARS';
+// Shared with the Rust API (PHOTO_STORE_SECRET) so it can store profile photos here (api/photo_store). Keep CHANGE_ME to leave that route off.
+$config['photo_handoff_secret'] = 'CHANGE_ME_PHOTO_HANDOFF_SECRET';
 // The attendance QR lives a fixed 15 seconds (Liveqr::QR_TTL_SECONDS). There is no setting for it.
 $config['qr_logo'] = defined('FCPATH') ? FCPATH . 'assets/image/logo-kemenkes.png' : 'assets/image/logo-kemenkes.png';
 
