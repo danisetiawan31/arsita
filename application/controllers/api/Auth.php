@@ -208,9 +208,9 @@ class Auth extends CI_Controller
         $pin    = isset($input['pin']) ? (string) $input['pin'] : '';
 
         if ($oldPin === '') return $this->_json(false, 'PIN lama wajib diisi', 400);
-        if ($pin === '') return $this->_json(false, 'PIN baru wajib diisi', 400);
-        if (!ctype_digit($pin)) return $this->_json(false, 'PIN harus angka', 400);
-        if (strlen($pin) < 6 || strlen($pin) > 20) return $this->_json(false, 'PIN minimal 6 digit', 400);
+        $this->load->library('Pin_policy', null, 'pin_rule');
+        $pinError = $this->pin_rule->validate($pin);
+        if ($pinError !== null) return $this->_json(false, $pinError, 400);
 
         $ip = (string) $this->input->ip_address();
         $resetQuota = $this->auth_throttle->consume_pin_reset_attempt($this->db, $userId, $ip);
@@ -240,6 +240,21 @@ class Auth extends CI_Controller
         }
 
         return $this->_json(true, 'PIN berhasil diperbarui, silakan login ulang');
+    }
+
+    // ============ ATURAN PANJANG PIN (publik, tidak berisi data rahasia) ============
+    public function pin_policy()
+    {
+        $this->load->library('Pin_policy', null, 'pin_rule');
+        $policy = $this->pin_rule->policy();
+        $this->output
+            ->set_status_header(200)
+            ->set_header('Cache-Control: no-store')
+            ->set_output(json_encode([
+                'status'         => true,
+                'pin_min_length' => $policy['pin_min_length'],
+                'pin_max_length' => $policy['pin_max_length'],
+            ]));
     }
 
     private function _json($status, $msg, $code = 200)

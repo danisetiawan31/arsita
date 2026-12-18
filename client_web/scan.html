@@ -8772,7 +8772,7 @@
 
             <div class="form-group">
                 <label>PIN Baru</label>
-                <input type="password" id="newPIN" inputmode="numeric" placeholder="6 digit angka">
+                <input type="password" id="newPIN" inputmode="numeric" placeholder="6 digit angka" maxlength="6">
             </div>
 
             <div class="form-group">
@@ -8780,8 +8780,8 @@
                 <input type="password" id="confirmPIN" inputmode="numeric" placeholder="Ulangi PIN">
             </div>
 
-            <small style="font-size:13px;color:#666">
-                PIN harus berupa angka minimal 6 digit
+            <small id="pinPolicyHelp" style="font-size:13px;color:#666">
+                PIN harus berupa angka 6 digit
             </small>
 
             <button id="submitResetPIN" style="margin-top:12px;background:#2563eb">
@@ -8853,6 +8853,7 @@
     </script>
     <script src="../assets/vendor/jquery/jquery-3.7.1.min.js"></script>
     <script src="js/app.js?v=20261215_qr5"></script>
+    <script src="js/pin-policy.js?v=20261218"></script>
 
     <script>
         /*
@@ -10801,6 +10802,19 @@
     </script>
 
     <script>
+        // PIN length comes from the server (api/auth/pin_policy); 6 and 6 until it answers or when it fails.
+        let pinPolicy = PinPolicy.normalizePolicy(null);
+        PinPolicy.loadPinPolicy(API_BASE).then((p) => {
+            pinPolicy = p;
+            const input = document.getElementById("newPIN");
+            const help = document.getElementById("pinPolicyHelp");
+            if (input) {
+                input.maxLength = p.max;
+                input.placeholder = PinPolicy.describe(p) + " angka";
+            }
+            if (help) help.textContent = "PIN harus berupa angka " + PinPolicy.describe(p);
+        });
+
         document.getElementById("submitResetPIN").addEventListener("click", async (e) => {
             const oldPinEl = document.getElementById("oldPIN");
             const old_pin = oldPinEl ? oldPinEl.value.trim() : "";
@@ -10826,11 +10840,11 @@
                 return;
             }
 
-            if (pin.length < 6) {
+            if (!PinPolicy.isAllowedLength(pin.length, pinPolicy)) {
                 Swal.fire({
                     icon: "error",
-                    title: "PIN Terlalu Pendek",
-                    text: "PIN minimal 6 digit"
+                    title: "Panjang PIN Tidak Sesuai",
+                    text: "PIN harus " + PinPolicy.describe(pinPolicy)
                 });
                 return;
             }

@@ -22,9 +22,12 @@ class CI_Controller
     public $Karyawan_model;
     public $jwt_lib;
     public $employee_auth;
+    public $load;
+    public $pin_rule;
 }
 
 require_once APPPATH . 'libraries/Auth_throttle.php';
+require_once APPPATH . 'libraries/Pin_policy.php';
 require_once APPPATH . 'controllers/api/Auth.php';
 
 $pass = 0;
@@ -171,6 +174,18 @@ class R2FakeKaryawanModel
     public function reset_pin($id, $sha, $bc, $pin) { return true; }
 }
 
+class R2FakeLoader
+{
+    private $target;
+    public function __construct($target) { $this->target = $target; }
+    // The real PIN rule with its default of 6 and 6, as the application ships it.
+    public function library($name, $params = null, $alias = null)
+    {
+        if ($name === 'Pin_policy') {
+            $this->target->{$alias ?: 'pin_policy'} = new Pin_policy(array('min' => 6, 'max' => 6));
+        }
+    }
+}
 class R2FakeJwt { public function encode($p) { return 'jwt.fake.tok'; } }
 class R2FakeEmployeeAuth
 {
@@ -194,6 +209,7 @@ $makeAuth = static function ($db, $km) {
     $a->Karyawan_model = $km;
     $a->jwt_lib = new R2FakeJwt();
     $a->employee_auth = new R2FakeEmployeeAuth();
+    $a->load = new R2FakeLoader($a);
     return $a;
 };
 

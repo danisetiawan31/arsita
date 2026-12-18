@@ -11,6 +11,7 @@
     <link rel="stylesheet" href="css/style.css">
     <script src="../assets/vendor/sweetalert2/sweetalert2.all.min.js"></script>
     <script src="js/app.js?v=20261015_2"></script>
+    <script src="js/pin-policy.js?v=20261218"></script>
 
     <style>
         body {
@@ -101,6 +102,13 @@
             color: #111;
             cursor: pointer;
             user-select: none;
+        }
+
+        .key-ok {
+            margin-top: 10px;
+            background: #2563eb;
+            border-color: #2563eb;
+            color: #fff;
         }
 
         .key:hover {
@@ -210,11 +218,20 @@
             <div class="key" onclick="press('0')">0</div>
             <div class="key" onclick="clearPIN()">C</div>
         </div>
+        <!-- Only shown when the allowed PIN length is a range (see js/pin-policy.js). -->
+        <div id="okKey" class="key key-ok" style="display:none" onclick="submitPIN()">OK</div>
     </div>
 
     <script>
         let pin = '';
-        const MAX = 6;
+        // Default 6 and 6; replaced by the server's answer (api/auth/pin_policy) as soon as it arrives.
+        let policy = PinPolicy.normalizePolicy(null);
+        const okKey = document.getElementById('okKey');
+        PinPolicy.loadPinPolicy(API_BASE).then((p) => {
+            policy = p;
+            okKey.style.display = PinPolicy.usesOkButton(policy) ? 'block' : 'none';
+            if (pin.length > policy.max) { pin = pin.slice(0, policy.max); update(); }
+        });
         const display = document.getElementById('pinDisplay');
         const loader = document.getElementById('loaderCard');
 
@@ -225,13 +242,13 @@
         function update() { display.value = '*'.repeat(pin.length); }
 
         function press(n) {
-            if (pin.length < MAX) {
+            if (pin.length < policy.max) {
                 pin += n;
                 update();
                 vibrate();
             }
 
-            if (pin.length === MAX) {
+            if (PinPolicy.shouldAutoSubmit(pin.length, policy)) {
                 setTimeout(() => submitPIN(), 50); // beri sedikit delay biar loader muncul
             }
         }
@@ -243,11 +260,11 @@
         function hideCardLoader() { loader.style.display = 'none'; }
 
         async function submitPIN() {
-            if (pin.length < 6) {
+            if (!PinPolicy.isAllowedLength(pin.length, policy)) {
                 Swal.fire({
                     icon: "warning",
                     title: "PIN Tidak Valid",
-                    text: "PIN minimal 6 digit",
+                    text: "PIN harus " + PinPolicy.describe(policy),
                     confirmButtonText: "OK"
                 });
                 return;
