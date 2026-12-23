@@ -18,7 +18,10 @@ services:
     depends_on:
       - php
     networks: [frontend, backend]
-    restart: unless-stopped
+    # The default here was "unless-stopped". It is "no" so that these containers do not start
+    # by themselves at boot and use memory while nobody is working on this project (2026-12-16).
+    # Start them with "docker compose up -d"; use "unless-stopped" to have them back after a reboot.
+    restart: "no"
 
   php:
     build: ./php
@@ -65,7 +68,7 @@ services:
         condition: service_healthy
     # "backend" is internal: PHP has no route to the internet.
     networks: [backend]
-    restart: unless-stopped
+    restart: "no"  # was "unless-stopped", see the note on the first service
 
   db:
     image: mariadb:11.8
@@ -91,7 +94,7 @@ services:
       retries: 30
       start_period: 20s
     networks: [backend]
-    restart: unless-stopped
+    restart: "no"  # was "unless-stopped", see the note on the first service
 
   # One-off tools, run with "docker compose run --rm <name>". They behave the same from
   # any shell and operating system, so prefer this to host scripts.
