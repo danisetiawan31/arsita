@@ -57,8 +57,6 @@ services:
       - ../../application/config:/srv/config:ro
       - ./php/database.php:/srv/overrides/database.php:ro
       - ./php/ci:/srv/overrides/ci:ro
-      # Changed versions of application files live in .agents/changes.
-      - ../changes/application/controllers/admin/Jadwal_override.php:/var/www/html/application/controllers/admin/Jadwal_override.php:ro
       - uploads:/var/www/html/uploads
     tmpfs:
       - /var/www/html/application/cache

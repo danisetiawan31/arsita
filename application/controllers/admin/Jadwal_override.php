@@ -41,7 +41,7 @@ class Jadwal_override extends CI_Controller
         $data['divisi_id'] = $divisi_id;
         $data['keyword']   = $keyword;
 
-        $this->load->view('admin/jadwal_override', $data);
+        $this->load->view('admin/Jadwal_override', $data);
     }
 
     public function store()
