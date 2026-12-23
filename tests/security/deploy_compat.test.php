@@ -1,5 +1,5 @@
 <?php
-// Rollout switches: both must leave the secure default untouched.
+// Rollout switches: the screen key is opt-in; the PIN limits keep their secure default.
 define('BASEPATH', __DIR__);
 $root = dirname(__DIR__, 2);
 
@@ -30,13 +30,15 @@ $liveqr->session = new class { public function userdata($k) { return null; } };
 $liveqr->config = new FakeConfig();
 $authorize = new ReflectionMethod('Liveqr', '_authorize_liveqr');
 $authorize->setAccessible(true);
-foreach (array(null, true, 0, '', 'false') as $value) {
+foreach (array(true, 1, 0, '', 'true', 'false') as $value) {
     $liveqr->config->items = array('liveqr_require_key' => $value);
-    check($authorize->invoke($liveqr) === null, 'QR screen stays closed for ' . var_export($value, true));
+    check($authorize->invoke($liveqr) === null, 'QR screen is locked for ' . var_export($value, true));
 }
-$liveqr->config->items = array('liveqr_require_key' => false);
-$open = $authorize->invoke($liveqr);
-check(is_array($open) && $open['mode'] === 'open', 'QR screen opens only when the switch is boolean false');
+foreach (array(null, false) as $value) {
+    $liveqr->config->items = array('liveqr_require_key' => $value);
+    $open = $authorize->invoke($liveqr);
+    check(is_array($open) && $open['mode'] === 'open', 'QR screen is open for ' . var_export($value, true));
+}
 
 $throttle = new Auth_throttle();
 $evaluate = new ReflectionMethod('Auth_throttle', 'evaluate_pin_counts');

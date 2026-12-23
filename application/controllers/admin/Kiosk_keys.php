@@ -18,6 +18,10 @@ class Kiosk_keys extends CI_Controller
 
         $this->load->library('Liveqr_kiosk_auth');
         $this->load->config('qr_config');
+        // while screen keys are off there is nothing to manage; stored keys stay for later
+        if (!Liveqr_kiosk_auth::keys_required($this->config->item('liveqr_require_key'))) {
+            redirect('admin/dashboard');
+        }
         $this->load->database();
         date_default_timezone_set('Asia/Jakarta');
     }
@@ -52,7 +56,6 @@ class Kiosk_keys extends CI_Controller
             'orphans'     => $orphans,
             'new_key'     => $this->session->flashdata('kiosk_new_key'),
             'message'     => $this->session->flashdata('kiosk_message'),
-            'require_key' => $this->config->item('liveqr_require_key') !== false,
         ));
     }
 

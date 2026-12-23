@@ -235,12 +235,14 @@
     <div class="header">
         <h1>📡 Live QR Presensi</h1>
         <div class="admin">
-            👤 <?= html_escape($display_name ?? ($this->session->userdata('admin_name') ?: 'Live QR')) ?> |
+            👤 <?= html_escape($display_name ?? ($this->session->userdata('admin_name') ?: 'Live QR')) ?>
             <?php if (($auth_mode ?? 'admin') === 'kiosk'): ?>
-                <button type="button" class="menu-btn" onclick="askPassword('leave', 'Keluar dari mode layar')">Keluar Kiosk</button>
+                | <button type="button" class="menu-btn" onclick="askPassword('leave', 'Keluar dari mode layar')">Keluar Kiosk</button>
             <?php elseif (($auth_mode ?? 'admin') === 'admin'): ?>
-                <button type="button" class="menu-btn" onclick="askPassword('keys', 'Buka Kelola Kunci')">Kelola Kunci</button> |
-                <button type="button" class="menu-btn" onclick="askPassword('logout', 'Logout')">Logout</button>
+                <?php if (!empty($keys_required)): ?>
+                    | <button type="button" class="menu-btn" onclick="askPassword('keys', 'Buka Kelola Kunci')">Kelola Kunci</button>
+                <?php endif; ?>
+                | <button type="button" class="menu-btn" onclick="askPassword('logout', 'Logout')">Logout</button>
             <?php endif; ?>
         </div>
     </div>

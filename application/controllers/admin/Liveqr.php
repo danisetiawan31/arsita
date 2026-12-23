@@ -21,6 +21,11 @@ class Liveqr extends CI_Controller
         date_default_timezone_set('Asia/Jakarta');
     }
 
+    private function keys_required()
+    {
+        return Liveqr_kiosk_auth::keys_required($this->config->item('liveqr_require_key'));
+    }
+
     private function _authorize_liveqr()
     {
         if ($this->session->userdata('login') && $this->session->userdata('admin_login')) {
@@ -30,9 +35,9 @@ class Liveqr extends CI_Controller
             ];
         }
 
-        // Rollout switch: `$config['liveqr_require_key'] = false;` keeps screens working
-        // until each one has a key. Anyone with the address can then display a QR.
-        if ($this->config->item('liveqr_require_key') === false) {
+        // Screen keys are off unless `$config['liveqr_require_key'] = true;`. While they are off,
+        // anyone with the address can display a QR.
+        if (!$this->keys_required()) {
             return ['mode' => 'open', 'label' => 'Layar QR'];
         }
 
@@ -97,6 +102,7 @@ class Liveqr extends CI_Controller
 
         $data['auth_mode']    = $auth['mode'];
         $data['display_name'] = $auth['label'];
+        $data['keys_required'] = $this->keys_required();
 
         // ambil lokasi: a screen with a key is fixed to its own location
         $this->db->where('is_active', 1);
@@ -113,7 +119,7 @@ class Liveqr extends CI_Controller
 
     public function kiosk_login()
     {
-        if (strtoupper((string) $this->input->method()) !== 'POST') {
+        if (strtoupper((string) $this->input->method()) !== 'POST' || !$this->keys_required()) {
             redirect('admin/liveqr');
             return;
         }
@@ -182,7 +188,7 @@ class Liveqr extends CI_Controller
 
     /**
      * Every button in the header of the screen asks for a password first.
-     * admin mode:  the password of the signed-in administrator; actions: keys, logout.
+     * admin mode:  the password of the signed-in administrator; actions: keys (while keys are on), logout.
      * kiosk mode:  username and password of any administrator; action: leave.
      */
     public function confirm()
@@ -194,7 +200,7 @@ class Liveqr extends CI_Controller
 
         $auth = strtoupper((string) $this->input->method()) === 'POST' ? $this->_authorize_liveqr() : null;
         $action = (string) $this->input->post('action');
-        $allowed = ['admin' => ['keys', 'logout'], 'kiosk' => ['leave']];
+        $allowed = ['admin' => $this->keys_required() ? ['keys', 'logout'] : ['logout'], 'kiosk' => ['leave']];
         if (!$auth || !isset($allowed[$auth['mode']]) || !in_array($action, $allowed[$auth['mode']], true)) {
             $this->output->set_status_header(403);
             return $reply(false, 'Tidak diizinkan.');

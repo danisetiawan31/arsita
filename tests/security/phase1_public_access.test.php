@@ -658,7 +658,7 @@ function make_liveqr($sessionData, $cookieVal, $dbDefault, $qrSecret = 'test-onl
     $ctrl = $ref->newInstanceWithoutConstructor();
     $ctrl->session = new SecSession($sessionData);
     $ctrl->config = new SecConfig();
-    $ctrl->config->items = ['qr_secret' => $qrSecret, 'qr_ttl_seconds' => 5];
+    $ctrl->config->items = ['qr_secret' => $qrSecret, 'qr_ttl_seconds' => 5, 'liveqr_require_key' => true];
     $ctrl->db = $dbDefault;
     $ctrl->input = new SecInput();
     $ctrl->output = new SecOutput();
@@ -682,6 +682,13 @@ $lqAnon = make_liveqr([], null, $dbLiveqr);
 $lqAnon->token(1);
 $anonOut = json_decode($lqAnon->output->body, true);
 sec_check($lqAnon->output->status === 401 && $anonOut['status'] === false, 'S03: anonymous Liveqr::token returns 401');
+
+// Keys off (the default) -> anonymous token succeeds
+$lqOpen = make_liveqr([], null, $dbLiveqr);
+unset($lqOpen->config->items['liveqr_require_key']);
+$lqOpen->token(1);
+$openOut = json_decode($lqOpen->output->body, true);
+sec_check($lqOpen->output->status === 200 && $openOut['status'] === true, 'S03: with screen keys off, anonymous Liveqr::token succeeds');
 
 // Anonymous check_nonce -> 401
 $lqAnon2 = make_liveqr([], null, $dbLiveqr);

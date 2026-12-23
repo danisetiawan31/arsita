@@ -20,7 +20,7 @@ function world() {
 function screen($db, $session = array(), $cookie = null, array $post = array(), $verb = 'post') {
     global $SECRET;
     $_COOKIE = $cookie === null ? array() : array(Liveqr_kiosk_auth::COOKIE_NAME => $cookie);
-    $c = new TestScreen(); $c->db = $db; $c->config = new FakeConfig(); $c->input = new FakeInput(); $c->input->post = $post; $c->input->verb = $verb;
+    $c = new TestScreen(); $c->db = $db; $c->config = new FakeConfig(); $c->config->items['liveqr_require_key'] = true; $c->input = new FakeInput(); $c->input->post = $post; $c->input->verb = $verb;
     $c->session = new FakeSession($session); $c->output = new FakeOutput(); $c->load = new FakeLoad(); $c->security = new FakeSecurity();
     $c->auth_throttle = new FakeThrottle(); $c->signature_lib = new FakeSignature(); $c->Attendance_model = new Attendance_model();
     return $c;
@@ -82,9 +82,22 @@ check($c->load->views[0][0] === 'admin/live_qr_kiosk_login_view', 'switching its
 $c = screen($db, array()); $c->index();
 check($c->load->views[0][1]['error'] === null && $c->cookieSet === null, 'a new screen sees the plain activation page');
 
-// ---- the open rollout switch still works
-$c = screen(world(), array()); $c->config->items['liveqr_require_key'] = false;
-check(token($c, 2)['status'] === true, 'with keys switched off any location works, as before');
+// ---- keys off, the default
+function keys_off($c, $value = null) { if ($value === null) unset($c->config->items['liveqr_require_key']); else $c->config->items['liveqr_require_key'] = $value; return $c; }
+foreach (array(null, false) as $value) {
+    $label = var_export($value, true);
+    check(token(keys_off(screen(world(), array()), $value), 2)['status'] === true, "keys off ($label): any location works without a key or login");
+    $c = keys_off(screen(world(), array()), $value); $c->index();
+    check($c->load->views[0][0] === 'admin/live_qr_view' && $c->load->views[0][1]['auth_mode'] === 'open' && $c->load->views[0][1]['keys_required'] === false, "keys off ($label): the screen opens without the key page");
+}
+$c = keys_off(screen(world(), array(), null, array('kiosk_key' => $KEY))); go($c, 'kiosk_login');
+check($c->cookieSet === null && count($c->auth_throttle->fails) === 0, 'keys off: a posted key is ignored');
+$c = keys_off(screen(world(), $admin, null, array('action' => 'keys', 'password' => 'benar-123'))); $c->confirm();
+check(json($c)['ok'] === false && $c->output->status === 403, 'keys off: the key page cannot be asked for');
+$c = keys_off(screen(world(), $admin, null, array('action' => 'logout', 'password' => 'benar-123'))); $c->confirm();
+check(json($c)['ok'] === true && $c->session->destroyed, 'keys off: a signed-in admin can still log out');
+$c = screen(world(), $admin); $c->index();
+check($c->load->views[0][1]['keys_required'] === true, 'keys on: the screen offers the key page');
 
 // ---- password prompts
 function ask($db, $session, $cookie, array $post) { $c = screen($db, $session, $cookie, $post); $c->confirm(); return array($c, json($c)); }

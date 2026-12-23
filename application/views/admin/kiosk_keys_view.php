@@ -76,15 +76,6 @@ $rows = function (array $kiosks) use ($csrf, $time) {
             <section class="note"><p><strong>Database belum diperbarui.</strong> Jalankan <code>php index.php migrate run</code> di folder aplikasi, lalu muat ulang halaman ini.</p></section>
         <?php endif; ?>
 
-        <?php if (!$require_key): ?>
-            <section class="note">
-                <p><strong>Kunci belum diwajibkan.</strong> Siapa pun yang mengetahui alamat layar dapat menampilkan QR,
-                    dan mencabut kunci belum menghentikan layar. Untuk mewajibkan kunci: pasang kunci di setiap layar,
-                    lalu hapus baris <code>$config['liveqr_require_key'] = false;</code> di
-                    <code>application/config/qr_config.php</code>.</p>
-            </section>
-        <?php endif; ?>
-
         <?php if ($message): ?>
             <section><p><?= html_escape($message) ?></p></section>
         <?php endif; ?>

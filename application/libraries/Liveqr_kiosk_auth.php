@@ -13,6 +13,12 @@ class Liveqr_kiosk_auth
     const KEY_ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
     const KEY_LENGTH = 8;
 
+    // Screen keys are off unless the server's qr_config turns them on.
+    public static function keys_required($value)
+    {
+        return $value !== null && $value !== false;
+    }
+
     /** A new random key, e.g. K7M9QX2A. */
     public static function generate_key()
     {
