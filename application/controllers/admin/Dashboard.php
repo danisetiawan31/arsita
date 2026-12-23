@@ -31,6 +31,11 @@ class Dashboard extends CI_Controller
             return;
         }
 
+        // the screen key card shows only while keys are turned on
+        $this->load->config('qr_config');
+        $this->load->library('Liveqr_kiosk_auth');
+        $data['liveqr_keys_required'] = Liveqr_kiosk_auth::keys_required($this->config->item('liveqr_require_key'));
+
         $jumlah_karyawan = $this->km->get_jumlah_karyawan();
 
         $data['count_pns']         = $jumlah_karyawan['PNS'];

@@ -9,8 +9,11 @@ $config['photo_handoff_secret'] = 'CHANGE_ME_PHOTO_HANDOFF_SECRET';
 // The attendance QR lives a fixed 15 seconds (Liveqr::QR_TTL_SECONDS). There is no setting for it.
 $config['qr_logo'] = defined('FCPATH') ? FCPATH . 'assets/image/logo-kemenkes.png' : 'assets/image/logo-kemenkes.png';
 
+// Live QR screen key. Off by default: anyone with the address can display a QR, and the "Kunci Layar QR" page is hidden.
+// Uncomment to require a screen key or an admin login (also needed, for the moment, to add a location on that page).
+// $config['liveqr_require_key'] = true;
+
 // Optional rollout switches (defaults shown).
-// $config['liveqr_require_key'] = true;   // false: QR screens need no key or login
 // $config['pin_max_per_ip'] = 30;         // wrong PINs per IP in 15 minutes
 // $config['pin_max_per_ip_daily'] = 150;  // wrong PINs per IP in 24 hours
 

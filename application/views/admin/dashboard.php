@@ -1051,6 +1051,7 @@
                 </div>
 
                 <!-- === KUNCI LAYAR QR === -->
+                <?php if (!empty($liveqr_keys_required)): ?>
                 <div class="card card-live">
                     <a href="<?= base_url('index.php/admin/kiosk_keys') ?>">
                         <div class="icon"><i class="fa-solid fa-key"></i></div>
@@ -1060,6 +1061,7 @@
                         </div>
                     </a>
                 </div>
+                <?php endif; ?>
 
                 <!-- === MASTER ==== -->
                 <div class="card card-master">

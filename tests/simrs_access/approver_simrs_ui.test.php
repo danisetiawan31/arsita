@@ -9,6 +9,7 @@ function site_url($path = '') { return base_url('index.php/' . $path); }
 function redirect($path) { throw new RuntimeException('Unexpected redirect: ' . $path); }
 require __DIR__ . '/../../application/models/Users_model.php';
 require __DIR__ . '/../../application/controllers/admin/Dashboard.php';
+require __DIR__ . '/../../application/libraries/Liveqr_kiosk_auth.php';
 
 $role_ui_assertions = 0;
 function role_ui_check($condition, $message) {
@@ -33,9 +34,15 @@ class RoleUiCountModel {
     }
     public function count_cuti_menunggu() { $this->calls++; return 2; }
 }
+class RoleUiConfig {
+    public $require_key = null;
+    public function item($name) { return $name === 'liveqr_require_key' ? $this->require_key : null; }
+}
 class RoleUiLoad {
     public $owner; public $models = array(); public $rendered; public $values; public $view;
     public function __construct($owner) { $this->owner = $owner; }
+    public function config($name) {}
+    public function library($name) {}
     public function model($name, $alias) { $this->models[] = $name; $this->owner->$alias = new RoleUiCountModel(); }
     public function view($view, $values = array()) {
         $this->view = $view; $this->values = $values;
@@ -49,9 +56,9 @@ class RoleUiLoad {
     }
 }
 class RoleUiDashboard extends Dashboard {
-    public $session; public $load; public $dm; public $km;
+    public $session; public $load; public $config; public $dm; public $km;
     public function __construct($role) {
-        $this->session = new RoleUiSession($role); $this->load = new RoleUiLoad($this);
+        $this->session = new RoleUiSession($role); $this->load = new RoleUiLoad($this); $this->config = new RoleUiConfig();
         parent::__construct();
     }
 }
@@ -83,6 +90,11 @@ foreach (array('admin', 'user', 'approver_simrs') as $role) {
             role_ui_check($cards[1] === array(), 'Existing user dashboard card visibility remains unchanged');
             role_ui_check($dashboard->dm->calls === 0, 'User retains no leave count query');
         }
+    }
+    if ($role === 'admin') {
+        role_ui_check(!in_array('Kunci Layar QR', $cards[1], true), 'Screen key card is hidden while keys are off (default)');
+        $keyed = new RoleUiDashboard($role); $keyed->config->require_key = true; $keyed->index();
+        role_ui_check(strpos($keyed->load->rendered, 'admin/kiosk_keys') !== false, 'Screen key card shows while keys are required');
     }
     $dashboard->load->view('admin/simrs_access', array('ready' => true, 'requests' => array(), 'history' => array(),
         'csrf_token' => str_repeat('a', 64), 'server_time' => 1792976400, 'admin_name' => 'Petugas <Fixture>'));
