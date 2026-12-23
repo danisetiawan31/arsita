@@ -302,10 +302,10 @@
         // The server decides how long a code lives (remaining_ms, measured by the database
         // clock), so the PC clock never decides whether a code is still valid.
         const TOKEN_URL = '<?= base_url("index.php/admin/liveqr/token/") ?>';
-        const CHECK_URL = '<?= base_url("index.php/admin/liveqr/check_nonce/") ?>';
         const LOCATION_KEY = 'arsita_liveqr_location';
-        const RETRY_MS = 3000;
-        const TIMEOUT_MS = 8000;
+        // A code closes 10 s after its first scan, so the screen must ask more often than that.
+        const BEAT_MS = 5000;
+        const TIMEOUT_MS = 4000;
 
         const select = document.getElementById('locationSelect');
         const img = document.getElementById('qrimg');
@@ -313,7 +313,7 @@
 
         let currentNonce = null;
         let deadline = 0;      // performance.now() value at which the shown code expires
-        let retryAt = 0;       // Date.now() value before which no new code is requested
+        let nextAt = 0;        // performance.now() value of the next heartbeat
         let busy = false;
         let generation = 0;    // changes when the location changes: late answers are dropped
 
@@ -338,62 +338,54 @@
             img.style.display = 'none';
         }
 
-        function showProblem(text) {
-            retryAt = Date.now() + RETRY_MS;
-            if (!currentNonce || performance.now() >= deadline) {
-                clearQR();
-            }
-            info.innerText = text;
-        }
-
+        // one request every BEAT_MS answers with the current code, or with a new one
         async function refresh() {
-            if (currentNonce && performance.now() >= deadline) clearQR();
+            if (currentNonce && performance.now() >= deadline) {
+                clearQR();
+                nextAt = 0;   // its time ran out: ask at once
+            }
             const locationId = select.value;
             if (!locationId) {
                 clearQR();
                 info.innerText = 'Pilih lokasi untuk menampilkan QR';
                 return;
             }
-            if (busy) return;
-            const checking = currentNonce !== null;
-            if (!checking && Date.now() < retryAt) return;
+            if (busy || performance.now() < nextAt) return;
             busy = true;
             const version = generation;
             const started = performance.now();
-            let rotate = false;
+            nextAt = started + BEAT_MS;
             try {
-                const j = await request(checking ? CHECK_URL + currentNonce : TOKEN_URL + locationId);
+                const j = await request(TOKEN_URL + locationId);
                 if (version !== generation) return;   // location changed meanwhile
                 if (!j.status) throw new Error('QR tidak tersedia');
-                if (checking) {
-                    if (j.used || j.expired) {
-                        console.log(j.used ? 'QR USED → regenerate' : 'QR EXPIRED → regenerate');
-                        clearQR();
-                        rotate = true;
-                    }
+                const expires = started + j.remaining_ms;
+                if (performance.now() >= expires) {
+                    clearQR();
+                    nextAt = 0;
                     return;
                 }
-                const expires = started + j.remaining_ms;
-                if (performance.now() >= expires) return;
 
-                const qr = qrcode(0, 'M');
-                qr.addData(String(j.qr_url));
-                qr.make();
-                img.src = qr.createDataURL(8, 2);
-                img.style.display = 'block';
-
-                currentNonce = j.nonce;
-                deadline = expires;
+                if (j.nonce !== currentNonce) {
+                    const qr = qrcode(0, 'M');
+                    qr.addData(String(j.qr_url));
+                    qr.make();
+                    img.src = qr.createDataURL(8, 2);
+                    img.style.display = 'block';
+                    currentNonce = j.nonce;
+                }
+                deadline = expires;   // moves earlier once someone has scanned the code
                 info.innerText = 'Kadaluarsa: ' + new Date(j.exp * 1000).toLocaleTimeString();
             } catch (e) {
                 console.error(e);
-                // a failed status check keeps the code until its own deadline
-                if (version === generation && !checking) {
-                    showProblem('Koneksi terputus. Menyambung kembali...');
+                // without the server the screen cannot know whether the code still counts
+                if (version === generation) {
+                    clearQR();
+                    info.innerText = 'Koneksi terputus. Menyambung kembali...';
                 }
             } finally {
                 busy = false;
-                if (rotate || version !== generation) refresh();
+                if (version !== generation) refresh();
             }
         }
 
@@ -402,7 +394,7 @@
             localStorage.setItem(LOCATION_KEY, select.value);
             generation++;
             clearQR();
-            retryAt = 0;
+            nextAt = 0;
             refresh();
         });
 
@@ -415,10 +407,10 @@
         }
         refresh();
 
-        // 🔹 periksa kode yang tampil, atau minta kode baru sampai berhasil
+        // 🔹 hitung mundur lokal; permintaan ke server hanya setiap BEAT_MS atau saat kode habis
         setInterval(refresh, 500);
 
-        window.addEventListener('online', () => { retryAt = 0; });
+        window.addEventListener('online', () => { nextAt = 0; });
 
         // 🔹 tombol di header meminta password dulu (kecuali pilihan lokasi)
         let pendingAction = '';

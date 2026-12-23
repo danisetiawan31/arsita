@@ -62,5 +62,9 @@ $route['translate_uri_dashes'] = FALSE;
 $route['api/attendance/scan'] = 'api/attendance/scan';
 $route['admin/liveqr/token'] = 'admin/liveqr/token';
 
+// The file is Master_Karyawan.php, but every link says master_karyawan. Linux needs the exact case.
+$route['admin/master_karyawan'] = 'admin/Master_Karyawan';
+$route['admin/master_karyawan/(.+)'] = 'admin/Master_Karyawan/$1';
+
 // $route['api/user/reset-pin']['post'] = 'api/auth_karyawan/reset_pin';
 

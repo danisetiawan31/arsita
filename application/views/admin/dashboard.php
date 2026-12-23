@@ -1309,6 +1309,7 @@
     <?php if ($role !== 'approver_simrs'): ?>
     <script>
         function loadCutiCount() {
+            if (document.hidden) return;
             $.ajax({
                 url: '<?= base_url("index.php/admin/dashboard/count_cuti") ?>',
                 type: 'GET',
@@ -1332,7 +1333,8 @@
 
         $(document).ready(function() {
             loadCutiCount(); // load awal
-            setInterval(loadCutiCount, 500); // refresh tiap 30 detik
+            setInterval(loadCutiCount, 30000); // refresh tiap 30 detik
+            document.addEventListener('visibilitychange', loadCutiCount); // langsung saat tab dibuka lagi
         });
     </script>
     <?php endif; ?>

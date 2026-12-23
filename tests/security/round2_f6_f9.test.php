@@ -453,6 +453,7 @@ $mkDbSiap->row = [
     'karyawanid' => 9, 'nip' => 'TARGET_UNASSIGNED_NIP', 'nama' => 'Budi', 'nama_asli' => 'Budi',
     'status_pegawai' => 'BLU', 'tipe_pegawai_id' => 3, 'st_aktif' => 1, 'slip_verified' => 0,
 ];
+require_once APPPATH . 'models/master/Master_karyawan_model.php'; // for the status list; the model object is faked below
 $mkCtrl = (new ReflectionClass('Master_Karyawan'))->newInstanceWithoutConstructor();
 $mkCtrl->session = new R2F6Session();
 $mkCtrl->session->set_userdata('admin_id', 77);
