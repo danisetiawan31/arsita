@@ -148,6 +148,7 @@ class P2DB
 {
     public $selects = [];
     public $inserts = [];
+    public function field_exists($field, $table) { return true; }
     public function select($cols, $escape = null)
     {
         $this->selects[] = $cols;

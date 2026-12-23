@@ -14,9 +14,15 @@ class Master_karyawan_model extends CI_Model
         $this->db_absen = $this->load->database('default', TRUE);
     }
 
+    // The one list behind the dropdowns and the save checks: a value missing from it is cleared on save.
+    const STATUS_PEGAWAI = ['PNS', 'CPNS', 'PPPK', 'BLU', 'THL', 'MOU', 'OUTSOURCING', 'MAGANG'];
+
     private function karyawan_public_select()
     {
-        return "k.karyawanid, k.nip, k.nama, k.nama_asli, k.divisiid, k.jabatan, k.status_pegawai, k.tipe_pegawai_id, k.st_aktif, k.email, k.telpon, k.tgllahir, k.jeniskelamin, k.keterangan_nonaktif, k.tgl_nonaktif, CASE WHEN (k.pin IS NOT NULL AND k.pin <> '') OR (k.mpin IS NOT NULL AND k.mpin <> '') THEN 1 ELSE 0 END AS has_pin, d.namadiv";
+        // the verify-slip button needs this; a database without the column has no button
+        $slip = $this->db_siap->field_exists('slip_verified', 'karyawan') ? 'k.slip_verified, ' : '';
+
+        return $slip . "k.karyawanid, k.nip, k.nama, k.nama_asli, k.divisiid, k.jabatan, k.status_pegawai, k.tipe_pegawai_id, k.st_aktif, k.email, k.telpon, k.tgllahir, k.jeniskelamin, k.keterangan_nonaktif, k.tgl_nonaktif, CASE WHEN (k.pin IS NOT NULL AND k.pin <> '') OR (k.mpin IS NOT NULL AND k.mpin <> '') THEN 1 ELSE 0 END AS has_pin, d.namadiv";
     }
 
     public function get_karyawan(
@@ -114,24 +120,9 @@ class Master_karyawan_model extends CI_Model
 
     public function get_status_list()
     {
-        // $this->db_siap->select('status_pegawai');
-        // $this->db_siap->from('karyawan');
-        // $this->db_siap->where('st_aktif', 1);
-        // $this->db_siap->group_by('status_pegawai');
-        // $this->db_siap->order_by('status_pegawai', 'ASC');
-        // return $this->db_siap->get()->result();
-
-        return [
-            (object)['status_pegawai' => 'PNS'],
-            (object)['status_pegawai' => 'MAGANG'],
-            (object)['status_pegawai' => 'PPPK'],
-            (object)['status_pegawai' => 'BLU'],
-            (object)['status_pegawai' => 'THL'],
-            (object)['status_pegawai' => 'MOU'],
-            (object)['status_pegawai' => 'OUTSOURCING'],
-            (object)['status_pegawai' => 'MAGANG'],
-
-        ];
+        return array_map(function ($status) {
+            return (object) ['status_pegawai' => $status];
+        }, self::STATUS_PEGAWAI);
     }
 
     public function get_tipe_pegawai()

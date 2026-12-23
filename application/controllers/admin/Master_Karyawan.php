@@ -163,18 +163,7 @@ class Master_Karyawan extends CI_Controller
         // =========================
         // VALIDASI STATUS PEGAWAI
         // =========================
-        $allowed = array(
-            'PNS',
-            'CPNS',
-            'PPPK',
-            'BLU',
-            'THL',
-            'MOU',
-            'OUTSOURCING',
-            'MAGANG'
-        );
-
-        if (!isset($data['status_pegawai']) || !in_array($data['status_pegawai'], $allowed, true)) {
+        if (!isset($data['status_pegawai']) || !in_array($data['status_pegawai'], Master_karyawan_model::STATUS_PEGAWAI, true)) {
             $data['status_pegawai'] = null;
         }
 
@@ -264,17 +253,7 @@ class Master_Karyawan extends CI_Controller
         // =========================
         // VALIDASI STATUS PEGAWAI
         // =========================
-        $allowed = array(
-            'PNS',
-            'CPNS',
-            'PPPK',
-            'BLU',
-            'THL',
-            'MOU',
-            'OUTSOURCING'
-        );
-
-        if (!isset($data['status_pegawai']) || !in_array($data['status_pegawai'], $allowed, true)) {
+        if (!isset($data['status_pegawai']) || !in_array($data['status_pegawai'], Master_karyawan_model::STATUS_PEGAWAI, true)) {
             $data['status_pegawai'] = null;
         }
 
