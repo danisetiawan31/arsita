@@ -272,6 +272,8 @@ JS;
         if (!$auth) {
             return;
         }
+        // Nothing below writes the session: release it so this browser's requests do not queue on it.
+        session_write_close();
         $location = filter_var($location_id, FILTER_VALIDATE_INT);
         if (!$location || $location < 1) {
             return $this->qr_json(400, ['status' => false, 'message' => 'Location required']);
@@ -300,7 +302,7 @@ JS;
 
     public function check_nonce($nonce = null)
     {
-        if (!$this->qr_authorized(false)) {
+        if (!$this->qr_authorized()) {
             return;
         }
         if (!is_string($nonce) || !preg_match('/\A[0-9a-f]{24}\z/i', $nonce)) {
@@ -312,7 +314,7 @@ JS;
         return $this->qr_json($http, $result);
     }
 
-    private function qr_authorized($needsSchema = true)
+    private function qr_authorized()
     {
         $auth = $this->_authorize_liveqr();
         if (!$auth) {
@@ -320,11 +322,6 @@ JS;
             return false;
         }
         $this->load->model('Attendance_model');
-        // The polling of a shown code only reads; making a code writes, so it needs the new schema.
-        if ($needsSchema && !$this->Attendance_model->qr_schema_ready()) {
-            $this->qr_json(503, ['status' => false, 'message' => 'Skema presensi QR belum diperbarui. Hubungi IT.']);
-            return false;
-        }
         return $auth;
     }
 

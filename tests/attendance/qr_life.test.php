@@ -35,8 +35,13 @@ check(strpos($example, "\$config['qr_ttl_seconds']") === false, 'the example con
 // No hidden dependency on a develop-only database or an extra config file.
 check(strpos($model . $screen . $scan, 'qr_develop_only') === false && strpos($model, 'db_absen_qr_develop') === false,
     'nothing is limited to the develop databases');
-check(strpos($model, 'function qr_schema_ready') !== false && strpos($scan, 'qr_schema_ready()') !== false && strpos($screen, 'qr_schema_ready()') !== false,
+$making = substr($model, strpos($model, 'public function live_qr('), strpos($model, 'public function live_qr_state') - strpos($model, 'public function live_qr('));
+$check = strpos($making, '!$this->qr_schema_ready()');
+check(strpos($model, 'function qr_schema_ready') !== false && strpos($scan, 'qr_schema_ready()') !== false
+    && $check !== false && $check < strpos($making, 'qr_transaction(') && strpos($making, 'qr_error(503') !== false,
     'the scan and the making of a code check the schema first and answer 503 if it is not there');
+check(strpos($making, '$this->qr_shown_now($location)') !== false && strpos($making, '$this->qr_shown_now($location)') < $check,
+    'a code still on screen is read before any schema check or lock');
 foreach (['screen' => $screen, 'scan' => $scan] as $name => $code) {
     check(preg_match("/config->load\('liveqr_qr_config', false, true\)/", str_replace('$this->load->', 'config->load(', $code)) === 1
         || strpos($code, "load->config('liveqr_qr_config', false, true)") !== false,

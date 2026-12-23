@@ -117,10 +117,13 @@ class Attendance_model extends CI_Model
         return $result;
     }
 
+    // a location that may show and accept codes
+    const QR_LOCATION_RULE = 'is_active=1 AND lat BETWEEN -90 AND 90 AND lng BETWEEN -180 AND 180 AND radius>0 AND name IS NOT NULL';
+
     private function qr_location($location)
     {
-        return $this->qr_row('SELECT name,lat,lng,radius FROM attendance_locations WHERE id=? AND is_active=1
-            AND lat BETWEEN -90 AND 90 AND lng BETWEEN -180 AND 180 AND radius>0 AND name IS NOT NULL LOCK IN SHARE MODE', [$location]);
+        return $this->qr_row('SELECT name,lat,lng,radius FROM attendance_locations WHERE id=? AND '
+            . self::QR_LOCATION_RULE . ' LOCK IN SHARE MODE', [$location]);
     }
 
     private function qr_new($location)
@@ -142,19 +145,50 @@ class Attendance_model extends CI_Model
         return "LEAST($a.expired_at,COALESCE((SELECT MIN(c.used_at) FROM q_nonces c WHERE c.parent_nonce_id=$a.id)+INTERVAL " . self::LIVE_QR_CAP . " SECOND,$a.expired_at))";
     }
 
+    // The screen code of a location while its time window is open. The caller adds which row it means.
+    private function qr_shown_sql()
+    {
+        return 'SELECT q.nonce,UNIX_TIMESTAMP(q.created_at) AS ts,
+            TIMESTAMPDIFF(MICROSECOND,NOW(3),' . $this->qr_live_until('q') . ') DIV 1000 AS remaining_ms FROM q_nonces q
+            WHERE q.location_id=? AND q.parent_nonce_id IS NULL AND q.created_at<=NOW()
+            AND NOW()<' . $this->qr_live_until('q') . ' AND q.expired_at=q.created_at+INTERVAL ' . self::LIVE_QR_TTL . ' SECOND';
+    }
+
+    // Plain read, no transaction or lock. Null when there is no code to show, including a database that cannot answer.
+    private function qr_shown_now($location)
+    {
+        $debug = $this->db->db_debug;
+        $this->db->db_debug = false;
+        try {
+            return $this->qr_row($this->qr_shown_sql() . ' AND q.id=(SELECT nonce_id FROM kiosk_active_qr WHERE kiosk_id=?)
+                AND EXISTS (SELECT 1 FROM attendance_locations WHERE id=q.location_id AND ' . self::QR_LOCATION_RULE . ')',
+                [$location, 'loc_' . $location]);
+        } catch (Throwable $e) {
+            return null;
+        } finally {
+            $this->db->db_debug = $debug;
+        }
+    }
+
     public function live_qr($location)
     {
+        // A screen asks every few seconds and its code is usually still open, so look before locking.
+        $shown = $this->qr_shown_now($location);
+        if ($shown) {
+            return ['http' => 200, 'status' => true, 'qr' => $shown];
+        }
+        // A new code writes to the schema of migrations 006 and 007.
+        if (!$this->qr_schema_ready()) {
+            return $this->qr_error(503, 'QR_UNAVAILABLE', 'Skema presensi QR belum diperbarui. Hubungi IT.');
+        }
         return $this->qr_transaction(function () use ($location) {
             $key = 'loc_' . $location;
             $pointer = $this->qr_row('SELECT nonce_id FROM kiosk_active_qr WHERE kiosk_id=? FOR UPDATE', [$key]);
             if (!$this->qr_location($location)) {
                 return $this->qr_error(404, 'LOCATION_INACTIVE', 'Lokasi tidak aktif');
             }
-            $sql = 'SELECT nonce,UNIX_TIMESTAMP(created_at) AS ts,
-                TIMESTAMPDIFF(MICROSECOND,NOW(3),' . $this->qr_live_until('q') . ') DIV 1000 AS remaining_ms FROM q_nonces q
-                WHERE q.id=? AND q.location_id=? AND q.parent_nonce_id IS NULL AND q.created_at<=NOW()
-                AND NOW()<' . $this->qr_live_until('q') . ' AND q.expired_at=q.created_at+INTERVAL ' . self::LIVE_QR_TTL . ' SECOND';
-            $active = $pointer ? $this->qr_row($sql, [$pointer->nonce_id, $location]) : null;
+            $sql = $this->qr_shown_sql() . ' AND q.id=?';
+            $active = $pointer ? $this->qr_row($sql, [$location, $pointer->nonce_id]) : null;
             if (!$active) {
                 $next = $this->qr_new($location);
                 if ($pointer) {
@@ -162,7 +196,7 @@ class Attendance_model extends CI_Model
                 } else {
                     $this->qr_query('INSERT INTO kiosk_active_qr(nonce_id,kiosk_id) VALUES(?,?)', [$next, $key]);
                 }
-                $active = $this->qr_row($sql, [$next, $location]);
+                $active = $this->qr_row($sql, [$location, $next]);
                 if (!$active) {
                     throw new RuntimeException('QR tidak aktif');
                 }
