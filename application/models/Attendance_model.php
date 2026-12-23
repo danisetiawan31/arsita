@@ -12,6 +12,7 @@ class Attendance_model extends CI_Model
     }
 
     const LIVE_QR_TTL = 15;
+    const CLOSING_COOLDOWN = 10; // seconds before the next scan after one that closed a forgotten shift
 
     /**
      * True when the database has what the QR claim writes to: the columns of q_nonces, attendance.nonce_id
@@ -200,9 +201,11 @@ class Attendance_model extends CI_Model
             }
             $mine = $this->qr_row('SELECT id,HEX(request_hash) AS h FROM q_nonces WHERE parent_nonce_id=? AND used_by_karyawan_id=?', [$root->id, $id]);
             if ($mine) {
-                $old = $this->qr_row('SELECT a.status,a.meta FROM attendance a WHERE a.nonce_id=? AND a.karyawan_id=?', [$mine->id, $id]);
-                return ($old && strcasecmp($mine->h, $hash) === 0)
-                    ? $this->qr_success($old->status, !empty(json_decode($old->meta, true)['expired'])) : $used;
+                $old = $this->qr_row('SELECT a.status,a.meta,a.scanned_at FROM attendance a WHERE a.nonce_id=? AND a.karyawan_id=?', [$mine->id, $id]);
+                if (!$old || strcasecmp($mine->h, $hash) !== 0) {
+                    return $used;
+                }
+                return $this->qr_success($old->status, $this->closed_old_shift($id, $old));
             }
             $now = (int) $root->now;
             if ($now < $qr['ts'] || $now >= $qr['exp'] || $now - $qr['ts'] >= self::LIVE_QR_TTL) {
@@ -225,7 +228,7 @@ class Attendance_model extends CI_Model
             if ($distance > $loc->radius) {
                 return $this->qr_error(403, 'OUTSIDE_RADIUS', 'Di luar area presensi');
             }
-            $last = $this->qr_row('SELECT UNIX_TIMESTAMP(scanned_at) AS epoch,meta FROM attendance
+            $last = $this->qr_row('SELECT UNIX_TIMESTAMP(scanned_at) AS epoch,scanned_at,status,meta FROM attendance
                 WHERE karyawan_id=? AND scanned_at IS NOT NULL ORDER BY scanned_at DESC,id DESC LIMIT 1', [$id]);
             $pos = $last ? json_decode($last->meta ?? '', true) : null;
             $speed = 0;
@@ -248,7 +251,11 @@ class Attendance_model extends CI_Model
                 }
             }
             if ($last && $now - $last->epoch < 30) {
-                return $this->qr_error(409, 'SCAN_COOLDOWN', 'Terlalu cepat melakukan scan ulang', 30 - ($now - $last->epoch));
+                // shorter after closing a forgotten shift: the employee still has to clock in
+                $wait = $this->closed_old_shift($id, $last) ? self::CLOSING_COOLDOWN : 30;
+                if ($now - $last->epoch < $wait) {
+                    return $this->qr_error(409, 'SCAN_COOLDOWN', 'Terlalu cepat melakukan scan ulang', $wait - ($now - $last->epoch));
+                }
             }
             $open = $this->qr_row("SELECT a.scanned_at,UNIX_TIMESTAMP(a.scanned_at) AS epoch FROM attendance a WHERE a.id=(
                 SELECT id FROM attendance WHERE karyawan_id=? AND status='masuk' ORDER BY scanned_at DESC,id DESC LIMIT 1)
@@ -288,15 +295,41 @@ class Attendance_model extends CI_Model
             $this->qr_query("INSERT INTO attendance(karyawan_id,event_id,scanned_at,status,type,meta,reason,nonce_id)
                 SELECT ?,?,used_at,?,'auto',?,?,id FROM q_nonces WHERE id=?",
                 [$id, $qr['event_id'], $status, json_encode($meta), $reason, $claim]);
-            return $this->qr_success($status, $closed) + ['commit' => true];
+            $closing = $closed || ($open && $this->is_closing_record($open->scanned_at, date('Y-m-d H:i:s', $now)));
+            return $this->qr_success($status, $closing) + ['commit' => true];
         }, true);
     }
 
     private function qr_success($status, $closed)
     {
         return ['http' => 200, 'status' => true, 'message' => $closed
-            ? 'Shift sebelumnya otomatis ditutup karena melewati batas waktu'
+            ? 'Shift sebelumnya otomatis ditutup. Pindai QR baru setelah ' . self::CLOSING_COOLDOWN . ' detik.'
             : ($status === 'masuk' ? 'Absen masuk berhasil' : 'Absen pulang berhasil')];
+    }
+
+    /** True when this attendance row closed a forgotten shift. */
+    private function closed_old_shift($id, $row)
+    {
+        if (!empty(json_decode($row->meta ?? '', true)['expired'])) {
+            return true;
+        }
+        if ($row->status !== 'pulang') {
+            return false;
+        }
+        // a plain clock-out has no flag: found from the pair
+        $masuk = $this->qr_row("SELECT scanned_at FROM attendance WHERE karyawan_id=? AND status='masuk' AND scanned_at<?
+            ORDER BY scanned_at DESC,id DESC LIMIT 1", [$id, $row->scanned_at]);
+        return $masuk && $this->is_closing_record($masuk->scanned_at, $row->scanned_at);
+    }
+
+    /**
+     * A clock-out that only closes a forgotten clock-in: the clock-in is from an earlier day and
+     * more than 13 h before it. It is not the clock-out of the day it was written on.
+     */
+    private function is_closing_record($masukAt, $pulangAt)
+    {
+        return substr($masukAt, 0, 10) < substr($pulangAt, 0, 10)
+            && strtotime($pulangAt) - strtotime($masukAt) > 13 * 3600;
     }
 
     private function qr_distance($lat, $lng, $otherLat, $otherLng)
@@ -615,6 +648,8 @@ class Attendance_model extends CI_Model
         }
 
         // 4️⃣ Cek pulang
+        // Catatan penutup (lihat is_closing_record) tidak pernah jadi pulang hari ini: sesi masuk yang
+        // dipakai di atas berasal dari hari ini, atau dari kemarin yang belum punya pulang.
         $last_pulang = $this->checkout_pair_query($last_masuk)
             ->where('karyawan_id', $user_id)
             ->where('status', 'pulang')
