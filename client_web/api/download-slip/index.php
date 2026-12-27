@@ -212,8 +212,16 @@ if (file_exists($path)) {
 </tr>
 </table>
 
+<?php
+// Title word by slip type, from application/config/slip_titles.php.
+$config = array();
+if (is_file(__DIR__ . '/../../../application/config/slip_titles.php')) {
+    include __DIR__ . '/../../../application/config/slip_titles.php';
+}
+$slipTitle = isset($config['slip_titles']['blu']) ? $config['slip_titles']['blu'] : 'BLU';
+?>
 <div class="title">
-PERINCIAN PENGHASILAN PEGAWAI BLU
+PERINCIAN PENGHASILAN PEGAWAI <?= htmlspecialchars((string) $slipTitle, ENT_QUOTES, 'UTF-8') ?>
 </div>
 <?php
 $bulanIndo = [
